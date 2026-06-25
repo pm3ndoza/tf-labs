@@ -1,0 +1,4 @@
+  project : terraform-associate-lab
+  environmet: dev
+  suffix: tolerant-cattle
+

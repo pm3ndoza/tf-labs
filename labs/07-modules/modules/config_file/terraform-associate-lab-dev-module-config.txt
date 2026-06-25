@@ -1,0 +1,1 @@
+{"content_lines":["This file was created from a child module.","The root module passed values into this module."],"environment":"dev","managed_by":"terraform","module_name":"config_file","project_name":"terraform-associate-lab","tags":{"Environment":"dev","Owner":"pedro","Project":"terraform-associate-lab"}}

@@ -1,0 +1,16 @@
+variable "project_name" {
+  description = "Name of the project."
+  type        = string
+  default     = "terraform-associate-lab"
+}
+
+variable "environment" {
+  description = "Environment name."
+  type        = string
+  default     = "dev"
+
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "Environment must be dev, staging, or prod."
+  }
+}

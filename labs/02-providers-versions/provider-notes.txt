@@ -1,0 +1,8 @@
+Terraform provider lab
+
+Random pet: novel-crow
+Random suffix: bc491452
+
+This file was created using:
+- hashicorp/random
+- hashicorp/local

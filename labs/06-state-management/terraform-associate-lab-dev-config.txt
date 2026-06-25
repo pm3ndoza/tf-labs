@@ -1,0 +1,3 @@
+    project_name : terraform-associate-lab
+    environment: dev
+    managed_by = terraform
