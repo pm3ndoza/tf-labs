@@ -1,0 +1,499 @@
+Resumen de estudio — Lab 03: Variables, tipos complejos, locals y validaciones
+Contexto
+Este lab forma parte del repo de práctica:
+terraform-associate-eks-lab
+La carpeta del lab es:
+labs/03-variables-types/
+El objetivo del Lab 03 es aprender a usar variables más reales en Terraform, incluyendo tipos simples, tipos complejos, validaciones, locals, terraform.tfvars, outputs y jsonencode.
+Este lab prepara para infraestructura más real como AWS, VPC y EKS, donde se usan valores como:
+environment
+region
+tags
+subnets
+node groups
+instance types
+--------------------------------------------------------------------------------
+1. Objetivo del Lab 03
+Al terminar este lab, se debe poder explicar:
+Qué es una variable
+Qué es string
+Qué es number
+Qué es bool
+Qué es list(string)
+Qué es map(string)
+Qué es object
+Qué es validation
+Qué es locals
+Qué es terraform.tfvars
+Qué diferencia hay entre variables.tf y terraform.tfvars
+Qué hace jsonencode
+Qué son outputs
+Por qué no se deben subir tfvars sensibles
+--------------------------------------------------------------------------------
+2. Archivos del lab
+Estructura:
+labs/03-variables-types/
+├── README.md
+├── versions.tf
+├── variables.tf
+├── locals.tf
+├── main.tf
+├── outputs.tf
+├── terraform.tfvars
+└── .terraform.lock.hcl
+Archivos que sí se deberían commitear:
+README.md
+versions.tf
+variables.tf
+locals.tf
+main.tf
+outputs.tf
+.terraform.lock.hcl
+Archivos que normalmente no se deberían commitear:
+.terraform/
+terraform.tfstate
+terraform.tfstate.backup
+terraform.tfvars
+*.txt generado por el lab
+Nota: para documentar variables sin subir valores reales, se suele usar:
+terraform.tfvars.example
+--------------------------------------------------------------------------------
+3. versions.tf
+El archivo versions.tf define la versión mínima de Terraform CLI y los providers necesarios.
+Contenido usado:
+terraform {
+  required_version = ">= 1.8"
+
+  required_providers {
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
+
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
+  }
+}
+Conceptos:
+required_version restringe la versión del Terraform CLI.
+required_providers define los providers necesarios y sus restricciones.
+source indica la dirección del provider en Terraform Registry.
+version define el rango permitido de versiones del provider.
+--------------------------------------------------------------------------------
+4. Variables
+Las variables son valores de entrada. Sirven para parametrizar la configuración y evitar hardcodear valores.
+Ejemplo:
+variable "project_name" {
+  description = "Project name."
+  type        = string
+}
+Idea clave:
+Las variables permiten cambiar valores sin editar directamente la lógica principal del código.
+--------------------------------------------------------------------------------
+5. Tipos simples
+string
+string representa texto.
+Ejemplo:
+variable "project_name" {
+  type = string
+}
+Ejemplo de valor:
+project_name = "terraform-associate-lab"
+number
+number representa valores numéricos.
+Ejemplo:
+variable "instance_count" {
+  type    = number
+  default = 2
+}
+Ejemplo de valor:
+instance_count = 3
+bool
+bool representa valores booleanos:
+true
+false
+Ejemplo:
+variable "enable_monitoring" {
+  type    = bool
+  default = true
+}
+--------------------------------------------------------------------------------
+6. list(string)
+list(string) define una lista donde todos los elementos son strings.
+Ejemplo:
+variable "allowed_regions" {
+  description = "Allowed AWS regions for this project."
+  type        = list(string)
+  default     = ["us-east-1", "us-east-2"]
+}
+Valor ejemplo:
+allowed_regions = ["us-east-1", "us-east-2"]
+Uso típico:
+Regiones permitidas
+Lista de subnets
+Lista de instance types
+Lista de nombres
+--------------------------------------------------------------------------------
+7. map(string)
+map(string) define una colección de clave/valor donde las claves son strings y los valores también son strings.
+Ejemplo:
+variable "cost_center" {
+  description = "Cost center tags by environment."
+  type        = map(string)
+  default = {
+    dev     = "cc-dev-001"
+    staging = "cc-stg-001"
+    prod    = "cc-prod-001"
+  }
+}
+Acceso a un valor del map:
+var.cost_center[var.environment]
+Si:
+environment = "dev"
+Entonces:
+var.cost_center[var.environment]
+devuelve:
+cc-dev-001
+Uso típico:
+Tags por ambiente
+Configuraciones por ambiente
+Mapas de nombres
+Cost centers
+--------------------------------------------------------------------------------
+8. object
+object permite agrupar varios atributos relacionados dentro de una sola variable. Cada atributo puede tener su propio tipo.
+Ejemplo:
+variable "node_group" {
+  description = "Example EKS node group settings."
+  type = object({
+    instance_type = string
+    min_size      = number
+    max_size      = number
+    desired_size  = number
+  })
+
+  default = {
+    instance_type = "t3.medium"
+    min_size      = 1
+    max_size      = 3
+    desired_size  = 2
+  }
+}
+Acceso a atributos:
+var.node_group.instance_type
+var.node_group.min_size
+var.node_group.max_size
+var.node_group.desired_size
+Ventaja:
+object mantiene juntas configuraciones que pertenecen al mismo concepto.
+Ejemplo real futuro:
+Un EKS node group tiene instance_type, min_size, max_size y desired_size.
+Tiene sentido agrupar esos valores dentro de un object.
+--------------------------------------------------------------------------------
+9. Validaciones
+Las validaciones permiten rechazar valores inválidos antes de crear o modificar infraestructura.
+Validación de ambiente
+variable "environment" {
+  description = "Environment name."
+  type        = string
+
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "Environment must be dev, staging, or prod."
+  }
+}
+Esto permite solamente:
+dev
+staging
+prod
+Ejemplo inválido:
+terraform plan -var="environment=qa"
+Debe fallar porque qa no está permitido.
+Validación numérica
+variable "instance_count" {
+  description = "Number of instances."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.instance_count >= 1 && var.instance_count <= 5
+    error_message = "instance_count must be between 1 and 5."
+  }
+}
+Ejemplo inválido:
+terraform plan -var="instance_count=10"
+Debe fallar porque el valor debe estar entre 1 y 5.
+Validación de object
+variable "node_group" {
+  type = object({
+    instance_type = string
+    min_size      = number
+    max_size      = number
+    desired_size  = number
+  })
+
+  validation {
+    condition     = var.node_group.min_size <= var.node_group.desired_size && var.node_group.desired_size <= var.node_group.max_size
+    error_message = "node_group desired_size must be between min_size and max_size."
+  }
+}
+Ejemplo válido:
+terraform plan -var='node_group={instance_type="t3.small",min_size=1,max_size=4,desired_size=2}'
+Ejemplo inválido:
+terraform plan -var='node_group={instance_type="t3.small",min_size=3,max_size=5,desired_size=2}'
+Este último debe fallar porque:
+desired_size = 2
+min_size = 3
+Entonces desired_size es menor que min_size.
+Idea clave:
+Las validaciones ayudan a detectar errores antes de ejecutar cambios sobre infraestructura.
+--------------------------------------------------------------------------------
+10. terraform.tfvars
+terraform.tfvars asigna valores concretos a las variables definidas en variables.tf.
+Ejemplo:
+project_name = "terraform-associate-lab"
+environment  = "dev"
+owner        = "pedro"
+Diferencia clave:
+variables.tf define qué variables existen, sus tipos, descripciones, defaults y validaciones.
+terraform.tfvars asigna valores concretos a esas variables.
+Ejemplo:
+variables.tf:
+variable "environment" {
+  type = string
+}
+terraform.tfvars:
+environment = "dev"
+Importante:
+terraform.tfvars puede contener valores sensibles o específicos del entorno local.
+Por eso normalmente no se commitea.
+Para documentar valores esperados se puede usar terraform.tfvars.example.
+--------------------------------------------------------------------------------
+11. locals.tf
+Los locals son valores internos calculados dentro del módulo.
+Contenido usado:
+locals {
+  name_prefix = "${var.project_name}-${var.environment}"
+
+  common_tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    Owner       = var.owner
+    ManagedBy   = "terraform"
+    CostCenter  = var.cost_center[var.environment]
+  }
+
+  node_group_summary = "${var.node_group.desired_size}x ${var.node_group.instance_type}"
+}
+local.name_prefix
+Calcula un prefijo de nombre:
+"${var.project_name}-${var.environment}"
+Si:
+project_name = "terraform-associate-lab"
+environment  = "dev"
+Entonces:
+terraform-associate-lab-dev
+local.common_tags
+Crea un map de tags comunes:
+common_tags = {
+  Project     = var.project_name
+  Environment = var.environment
+  Owner       = var.owner
+  ManagedBy   = "terraform"
+  CostCenter  = var.cost_center[var.environment]
+}
+Esto es muy parecido a una práctica real en AWS, donde se definen tags comunes para todos los recursos.
+local.node_group_summary
+Calcula un resumen del node group:
+"${var.node_group.desired_size}x ${var.node_group.instance_type}"
+Ejemplo:
+2x t3.medium
+Idea clave:
+Variables = valores de entrada.
+Locals = valores calculados internamente.
+Outputs = valores expuestos como resultado.
+--------------------------------------------------------------------------------
+12. main.tf
+Contenido usado:
+resource "random_id" "suffix" {
+  byte_length = 3
+}
+
+resource "local_file" "config_summary" {
+  filename = "${path.module}/${local.name_prefix}-${random_id.suffix.hex}.txt"
+
+  content = jsonencode({
+    project_name       = var.project_name
+    environment        = var.environment
+    owner              = var.owner
+    enable_monitoring  = var.enable_monitoring
+    instance_count     = var.instance_count
+    allowed_regions    = var.allowed_regions
+    common_tags        = local.common_tags
+    node_group         = var.node_group
+    node_group_summary = local.node_group_summary
+  })
+}
+Este código crea un archivo local con un resumen de configuración.
+El nombre del archivo usa:
+local.name_prefix
+random_id.suffix.hex
+El contenido usa variables, locals y jsonencode.
+--------------------------------------------------------------------------------
+13. jsonencode
+jsonencode convierte valores de Terraform a un string JSON.
+Puede convertir:
+maps
+objects
+lists
+strings
+numbers
+bools
+Ejemplo:
+jsonencode({
+  environment = "dev"
+  enabled     = true
+  count       = 2
+})
+Produce algo equivalente a:
+{"count":2,"enabled":true,"environment":"dev"}
+En el lab, jsonencode se usó para convertir esta estructura:
+{
+  project_name       = var.project_name
+  environment        = var.environment
+  owner              = var.owner
+  enable_monitoring  = var.enable_monitoring
+  instance_count     = var.instance_count
+  allowed_regions    = var.allowed_regions
+  common_tags        = local.common_tags
+  node_group         = var.node_group
+  node_group_summary = local.node_group_summary
+}
+en contenido JSON para el archivo local.
+Idea clave:
+jsonencode es útil cuando se necesita generar JSON a partir de valores Terraform.
+--------------------------------------------------------------------------------
+14. outputs.tf
+Contenido usado:
+output "name_prefix" {
+  description = "Computed name prefix."
+  value       = local.name_prefix
+}
+
+output "common_tags" {
+  description = "Common tags map."
+  value       = local.common_tags
+}
+
+output "node_group_summary" {
+  description = "Example node group summary."
+  value       = local.node_group_summary
+}
+
+output "config_summary_file" {
+  description = "Generated config summary file."
+  value       = local_file.config_summary.filename
+}
+Los outputs muestran valores importantes después del apply.
+Ejemplos de outputs:
+name_prefix
+common_tags
+node_group_summary
+config_summary_file
+Idea clave:
+Los outputs permiten exponer resultados importantes del módulo.
+En infraestructura real, outputs comunes podrían ser:
+vpc_id
+subnet_ids
+cluster_name
+cluster_endpoint
+security_group_id
+--------------------------------------------------------------------------------
+15. Comandos usados
+terraform init
+terraform fmt
+terraform validate
+terraform plan
+terraform apply
+terraform output
+terraform destroy
+terraform output
+Muestra los outputs definidos en outputs.tf.
+Ejemplo:
+terraform output
+Puede mostrar:
+name_prefix = "terraform-associate-lab-dev"
+node_group_summary = "2x t3.medium"
+--------------------------------------------------------------------------------
+16. Pruebas realizadas
+Cambiar ambiente
+terraform plan -var="environment=staging"
+Debe mostrar que Terraform evaluará la configuración con:
+environment = staging
+Probar ambiente inválido
+terraform plan -var="environment=qa"
+Debe fallar por la validación.
+Probar número inválido
+terraform plan -var="instance_count=10"
+Debe fallar porque instance_count debe estar entre 1 y 5.
+Probar object válido
+terraform plan -var='node_group={instance_type="t3.small",min_size=1,max_size=4,desired_size=2}'
+Debe funcionar.
+Probar object inválido
+terraform plan -var='node_group={instance_type="t3.small",min_size=3,max_size=5,desired_size=2}'
+Debe fallar porque desired_size es menor que min_size.
+--------------------------------------------------------------------------------
+17. Respuestas clave del lab
+Diferencia entre string, number y bool
+string almacena texto.
+number almacena números.
+bool almacena true o false.
+Para qué sirve list(string)
+Sirve para definir una lista donde todos los elementos son strings.
+Para qué sirve map(string)
+Sirve para definir una colección clave/valor donde las claves y los valores son strings.
+Ventaja de object
+Permite agrupar atributos relacionados dentro de una sola variable, cada uno con su propio tipo.
+Qué hace jsonencode
+Convierte valores de Terraform como maps, objects, lists, strings, numbers y bools en un string JSON.
+Diferencia entre variables.tf y terraform.tfvars
+variables.tf declara las variables, sus tipos, descripciones, defaults y validaciones.
+terraform.tfvars asigna valores concretos a esas variables.
+--------------------------------------------------------------------------------
+18. Conceptos importantes para examen
+Preguntas típicas pueden girar en torno a:
+1. Qué es una variable.
+2. Diferencia entre variables y locals.
+3. Diferencia entre variables.tf y terraform.tfvars.
+4. Qué tipo usar para texto, números y booleanos.
+5. Qué representa list(string).
+6. Qué representa map(string).
+7. Qué representa object.
+8. Cómo acceder a un atributo de object.
+9. Cómo acceder a un valor dentro de un map.
+10. Para qué sirve validation.
+11. Qué pasa si una variable no cumple la validación.
+12. Para qué sirve jsonencode.
+13. Para qué sirven outputs.
+14. Qué muestra terraform output.
+15. Por qué no conviene subir terraform.tfvars con secretos.
+16. Qué es terraform.tfvars.example.
+17. Qué son tags comunes.
+18. Por qué locals ayudan a evitar duplicación.
+--------------------------------------------------------------------------------
+19. Resumen final corto
+variables.tf declara inputs.
+terraform.tfvars asigna valores a esos inputs.
+string es texto.
+number es número.
+bool es true o false.
+list(string) es una lista de textos.
+map(string) es clave/valor con valores de texto.
+object agrupa atributos relacionados con tipos definidos.
+validation bloquea valores inválidos antes de aplicar cambios.
+locals calcula valores internos reutilizables.
+jsonencode convierte valores Terraform a JSON.
+outputs exponen valores importantes después del apply.
+terraform output muestra los outputs.

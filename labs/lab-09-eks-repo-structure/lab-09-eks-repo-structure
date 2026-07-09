@@ -1,0 +1,324 @@
+Resumen de estudio — Lab 09: EKS Terraform Repository Structure
+Objetivo del Lab 09
+El objetivo del Lab 09 fue entender cómo organizar un repositorio Terraform pensado para una plataforma EKS, sin crear todavía infraestructura real en AWS.
+La idea principal fue separar:
+ambientes
+módulos reutilizables
+state por ambiente
+responsabilidades entre Terraform y ArgoCD/Helm
+El foco no fue crear un cluster EKS real, sino entender la estructura correcta de un repo Terraform serio.
+--------------------------------------------------------------------------------
+1. Estructura base del repo
+La estructura trabajada fue:
+lab-09-eks-repo-structure/
+├── environments/
+│   ├── dev/
+│   ├── qa/
+│   └── prod/
+├── modules/
+│   ├── vpc/
+│   ├── iam/
+│   ├── eks/
+│   └── addons/
+└── README.md
+Idea principal
+environments/ = root modules por ambiente
+modules/      = child modules reutilizables
+Cada ambiente tiene su propio root module:
+environments/dev
+environments/qa
+environments/prod
+Cada módulo dentro de modules/ contiene lógica reusable.
+--------------------------------------------------------------------------------
+2. Diferencia entre environment y module
+environments/dev
+environments/dev es un root module.
+Desde ahí se ejecuta Terraform:
+cd environments/dev
+terraform init
+terraform plan
+terraform apply
+Ese root module define qué módulos se usan y con qué valores.
+Ejemplo:
+module "vpc" {
+  source = "../../modules/vpc"
+
+  project_name = var.project_name
+  environment  = var.environment
+  region       = var.region
+}
+modules/vpc
+modules/vpc es un child module reusable.
+No representa un ambiente específico. Recibe inputs y entrega outputs.
+Ejemplo:
+modules/vpc
+  recibe:
+    project_name
+    environment
+    region
+
+  entrega:
+    vpc_id
+    private_subnet_ids
+--------------------------------------------------------------------------------
+3. Root modules separados por ambiente
+Se creó un root module por ambiente:
+environments/dev
+environments/qa
+environments/prod
+Cada ambiente tiene sus propios archivos:
+main.tf
+variables.tf
+outputs.tf
+terraform.tfvars
+versions.tf
+Cada ambiente usa los mismos módulos, pero con variables distintas.
+Ejemplo dev:
+project_name = "eks-platform"
+environment  = "dev"
+region       = "us-east-1"
+Ejemplo qa:
+project_name = "eks-platform"
+environment  = "qa"
+region       = "us-east-1"
+Ejemplo prod:
+project_name = "eks-platform"
+environment  = "prod"
+region       = "us-east-1"
+--------------------------------------------------------------------------------
+4. State separado por ambiente
+Como se ejecutó Terraform desde carpetas distintas, cada ambiente generó su propio state local:
+environments/dev/terraform.tfstate
+environments/qa/terraform.tfstate
+environments/prod/terraform.tfstate
+Esto no es lo mismo que Terraform workspaces.
+En este lab, la separación ocurre porque cada carpeta es un root module independiente con backend local.
+Regla clave
+Carpetas separadas = root modules separados = states separados.
+En un repo real, esos states locales no se deberían commitear. Normalmente se usaría un backend remoto como:
+S3 + DynamoDB
+HCP Terraform
+Terraform Cloud / HCP remote state
+Ejemplo conceptual con S3:
+s3://terraform-state/eks/dev/terraform.tfstate
+s3://terraform-state/eks/qa/terraform.tfstate
+s3://terraform-state/eks/prod/terraform.tfstate
+--------------------------------------------------------------------------------
+5. Por qué dev, qa y prod deben tener states separados
+Dev, QA y Prod deben tener states separados para evitar mezclar infraestructura.
+Si todos vivieran en la misma carpeta y el mismo state, un cambio pensado para dev podría afectar qa o prod.
+Problemas posibles:
+Un apply de dev toca prod.
+Recursos de qa reemplazan recursos de dev.
+No queda claro qué pertenece a cada ambiente.
+El blast radius aumenta.
+El state se vuelve difícil de operar.
+La separación de state reduce riesgos.
+--------------------------------------------------------------------------------
+6. Módulos creados
+Se trabajó con estos módulos:
+modules/vpc
+modules/iam
+modules/eks
+modules/addons
+modules/vpc
+Simula una VPC.
+Outputs:
+vpc_id
+private_subnet_ids
+modules/iam
+Simula roles IAM.
+Outputs:
+cluster_role_arn
+node_role_arn
+modules/eks
+Simula un cluster EKS.
+Inputs:
+vpc_id
+private_subnet_ids
+cluster_role_arn
+node_role_arn
+Outputs:
+cluster_name
+cluster_endpoint
+modules/addons
+Simula add-ons del cluster.
+Inputs:
+cluster_name
+cluster_endpoint
+Output:
+enabled_addons
+--------------------------------------------------------------------------------
+7. Flujo entre módulos
+El root module de cada ambiente conecta los módulos así:
+VPC -> IAM -> EKS -> Addons
+Más detallado:
+module.vpc
+  output vpc_id
+  output private_subnet_ids
+
+module.iam
+  output cluster_role_arn
+  output node_role_arn
+
+module.eks
+  recibe outputs de vpc
+  recibe outputs de iam
+  output cluster_name
+  output cluster_endpoint
+
+module.addons
+  recibe outputs de eks
+  output enabled_addons
+Ejemplo:
+module "eks" {
+  source = "../../modules/eks"
+
+  project_name = var.project_name
+  environment  = var.environment
+  region       = var.region
+
+  vpc_id             = module.vpc.vpc_id
+  private_subnet_ids = module.vpc.private_subnet_ids
+  cluster_role_arn   = module.iam.cluster_role_arn
+  node_role_arn      = module.iam.node_role_arn
+}
+--------------------------------------------------------------------------------
+8. Dependencias implícitas entre módulos
+No fue necesario usar depends_on.
+Terraform entiende la dependencia porque un módulo usa outputs de otro.
+Ejemplo:
+vpc_id = module.vpc.vpc_id
+Eso significa:
+module.eks depende de module.vpc
+Terraform infiere el orden automáticamente.
+Regla:
+Si un módulo usa un output de otro módulo, hay una dependencia implícita.
+--------------------------------------------------------------------------------
+9. Simulación vs infraestructura real
+En este lab no se creó infraestructura real.
+Los valores fueron simulados con locals.
+Ejemplo:
+locals {
+  name_prefix = "${var.project_name}-${var.environment}"
+
+  vpc_id = "vpc-${local.name_prefix}"
+
+  private_subnet_ids = [
+    "subnet-${local.name_prefix}-private-a",
+    "subnet-${local.name_prefix}-private-b",
+    "subnet-${local.name_prefix}-private-c"
+  ]
+}
+Por eso Terraform mostró:
+Resources: 0 added, 0 changed, 0 destroyed.
+Solo se guardaron outputs simulados en el state.
+--------------------------------------------------------------------------------
+10. Diferencia entre cambiar variable y usar otro ambiente
+Desde environments/dev, se probó:
+terraform plan -var="environment=qa"
+Eso mostró que los outputs cambiarían de dev a qa.
+Pero eso no crea QA independiente.
+Significa:
+Estoy usando el root module de dev y el state de dev,
+pero sobreescribiendo la variable environment con qa.
+Eso puede ser peligroso en infraestructura real.
+Para manejar QA correctamente, se debe usar:
+cd environments/qa
+terraform plan
+terraform apply
+Regla clave:
+No se maneja QA desde environments/dev con -var="environment=qa".
+Se maneja QA desde environments/qa.
+--------------------------------------------------------------------------------
+11. Recursos comunes o shared
+Algunos recursos pueden ser comunes para varios ambientes:
+ECR
+ACM
+Route53 base
+Vault base
+KMS compartido
+artifact buckets
+Esos recursos pueden vivir en un root module separado:
+environments/shared
+Ejemplo:
+environments/
+├── shared/
+├── dev/
+├── qa/
+└── prod/
+shared tendría su propio state.
+Importante:
+environments/shared = root module
+modules/ecr        = módulo reusable
+modules/acm        = módulo reusable
+modules/route53    = módulo reusable
+--------------------------------------------------------------------------------
+12. Separación Terraform + ArgoCD/Helm
+Una buena separación para una plataforma EKS es:
+Terraform
+Terraform debería manejar principalmente infraestructura cloud:
+VPC
+Subnets
+Route tables
+NAT gateways
+EKS
+IAM roles
+IAM policies
+IRSA trust policies
+ECR
+ACM
+Route53
+KMS
+S3
+RDS
+Security groups
+ArgoCD/Helm
+ArgoCD y Helm deberían manejar principalmente objetos Kubernetes y despliegues:
+Helm releases
+Deployments
+Services
+Ingress
+ConfigMaps
+Secrets gestionados por External Secrets
+ServiceAccounts anotados
+ArgoCD Applications
+App of apps
+Ejemplo SonarQube
+Si SonarQube se despliega por Helm/ArgoCD pero necesita permisos AWS:
+Terraform:
+  crea IAM role
+  crea IAM policy
+  crea trust policy IRSA
+  expone role ARN
+
+ArgoCD/Helm:
+  despliega SonarQube
+  crea o configura ServiceAccount anotado
+  usa el role ARN creado por Terraform
+Regla:
+Si crea/modifica AWS, normalmente va en Terraform.
+Si despliega Kubernetes/Helm, normalmente va en ArgoCD.
+--------------------------------------------------------------------------------
+13. Concepto final del Lab 09
+El patrón aprendido fue:
+Mismo código reusable
++
+Inputs distintos por ambiente
++
+State separado
+=
+Ambientes independientes y mantenibles
+Este patrón sirve como base para un repo real de EKS.
+--------------------------------------------------------------------------------
+14. Resumen corto
+environments/dev, qa y prod son root modules.
+modules/vpc, iam, eks y addons son child modules reutilizables.
+Cada ambiente tiene su propio state.
+Los módulos reciben inputs y exponen outputs.
+Los outputs conectan módulos entre sí.
+Terraform infiere dependencias cuando un módulo usa outputs de otro.
+No se debe manejar qa desde environments/dev usando -var.
+Recursos comunes pueden vivir en environments/shared.
+Terraform debe manejar AWS e infraestructura cloud.
+ArgoCD/Helm debe manejar despliegues Kubernetes.

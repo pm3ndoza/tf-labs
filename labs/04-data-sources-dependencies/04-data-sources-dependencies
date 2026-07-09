@@ -1,0 +1,393 @@
+Resumen de estudio — Lab 04: Data sources y dependencias
+Contexto
+Este lab forma parte del repo de práctica:
+terraform-associate-eks-lab
+La carpeta del lab es:
+labs/04-data-sources-dependencies/
+El objetivo del Lab 04 es entender la diferencia entre resource y data source, cómo Terraform detecta dependencias implícitas, cuándo un valor queda como known after apply, y cómo leer información existente dentro de una configuración Terraform.
+--------------------------------------------------------------------------------
+1. Objetivo del Lab 04
+Al terminar este lab, se debe poder explicar:
+Qué es un resource
+Qué es un data source
+Cuál es la diferencia entre resource y data source
+Qué es una dependencia implícita
+Cómo Terraform detecta dependencias entre bloques
+Qué significa known after apply
+Qué significa <= read en el plan
+Por qué un data source puede leerse durante apply
+Para qué sirven los data sources en AWS
+--------------------------------------------------------------------------------
+2. Resource vs Data Source
+resource
+Un resource crea, actualiza, destruye o administra algo.
+Ejemplo:
+resource "local_file" "summary" {
+  filename = "${path.module}/${local.summary_file_name}"
+
+  content = <<EOF
+project: ${var.project_name}
+environment: ${var.environment}
+suffix: ${random_pet.suffix.id}
+EOF
+}
+Este recurso crea un archivo local.
+Idea clave:
+resource = Terraform gestiona el ciclo de vida del objeto.
+Eso significa que Terraform puede:
+crear
+modificar
+destruir
+guardar en state
+comparar contra la realidad
+--------------------------------------------------------------------------------
+data source
+Un data source lee información existente. No crea el recurso que consulta.
+Ejemplo:
+data "local_file" "summary_read" {
+  filename = local_file.summary.filename
+}
+Este data source lee un archivo existente.
+Idea clave:
+data source = Terraform consulta o lee información.
+Un data source puede leer información de:
+un archivo local
+una AMI existente
+una VPC existente
+subnets existentes
+Availability Zones
+la identidad actual de AWS
+la región actual de AWS
+--------------------------------------------------------------------------------
+3. Diferencia principal
+La diferencia central es:
+resource crea o gestiona infraestructura.
+data source lee información existente.
+Ejemplo simple:
+resource "local_file" "summary" {
+  filename = "summary.txt"
+  content  = "hello"
+}
+Este bloque crea summary.txt.
+data "local_file" "summary_read" {
+  filename = "summary.txt"
+}
+Este bloque lee summary.txt.
+--------------------------------------------------------------------------------
+4. Variables usadas en el lab
+El archivo variables.tf tenía variables como:
+variable "project_name" {
+  type    = string
+  default = "terraform-associate-lab"
+}
+
+variable "environment" {
+  type    = string
+  default = "dev"
+
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "Environment must be dev, staging, or prod."
+  }
+}
+
+variable "file_count" {
+  type    = number
+  default = 2
+
+  validation {
+    condition     = var.file_count >= 1 && var.file_count <= 5
+    error_message = "file_count must be between 1 and 5."
+  }
+}
+Conceptos reforzados:
+Las variables son inputs.
+Las validaciones evitan valores inválidos.
+var.environment accede a la variable environment.
+var.file_count accede a la variable file_count.
+Ejemplos de validaciones:
+terraform plan -var="environment=qa"
+Debe fallar porque qa no es un ambiente permitido.
+terraform plan -var="file_count=10"
+Debe fallar porque file_count debe estar entre 1 y 5.
+--------------------------------------------------------------------------------
+5. Locals usados en el lab
+El archivo locals.tf quedó así:
+locals {
+  name_prefix       = "${var.project_name}-${var.environment}"
+  summary_file_name = "${local.name_prefix}-summary.txt"
+}
+Conceptos importantes:
+local.name_prefix referencia un local definido dentro del bloque locals.
+local.summary_file_name referencia otro local.
+Error común:
+summary_file_name = "${name_prefix}-summary.txt"
+Esto es incorrecto porque Terraform no sabe qué es name_prefix.
+Forma correcta:
+summary_file_name = "${local.name_prefix}-summary.txt"
+Regla:
+Para referenciar una variable: var.nombre
+Para referenciar un local: local.nombre
+Para referenciar un resource: tipo.nombre.atributo
+Para referenciar un data source: data.tipo.nombre.atributo
+--------------------------------------------------------------------------------
+6. Código principal del lab
+El archivo main.tf contenía tres bloques principales:
+resource "random_pet" "suffix" {
+  length    = 2
+  separator = "-"
+}
+
+resource "local_file" "summary" {
+  filename = "${path.module}/${local.summary_file_name}"
+
+  content = <<EOF
+project: ${var.project_name}
+environment: ${var.environment}
+suffix: ${random_pet.suffix.id}
+EOF
+}
+
+data "local_file" "summary_read" {
+  filename = local_file.summary.filename
+}
+--------------------------------------------------------------------------------
+7. random_pet.suffix
+resource "random_pet" "suffix" {
+  length    = 2
+  separator = "-"
+}
+Este recurso genera un valor aleatorio como:
+brave-lion
+simple-otter
+calm-raven
+Se accede al valor generado con:
+random_pet.suffix.id
+Regla:
+tipo_recurso.nombre_recurso.atributo
+En este caso:
+random_pet = tipo de recurso
+suffix = nombre lógico del recurso
+id = atributo generado
+--------------------------------------------------------------------------------
+8. local_file.summary
+resource "local_file" "summary" {
+  filename = "${path.module}/${local.summary_file_name}"
+
+  content = <<EOF
+project: ${var.project_name}
+environment: ${var.environment}
+suffix: ${random_pet.suffix.id}
+EOF
+}
+Este recurso crea un archivo local.
+filename
+filename = "${path.module}/${local.summary_file_name}"
+path.module significa:
+la ruta del módulo actual
+local.summary_file_name es el nombre calculado en locals.tf.
+Si:
+project_name = terraform-associate-lab
+environment = dev
+Entonces:
+local.summary_file_name = terraform-associate-lab-dev-summary.txt
+Y el archivo queda dentro del directorio del módulo/lab.
+content
+content = <<EOF
+project: ${var.project_name}
+environment: ${var.environment}
+suffix: ${random_pet.suffix.id}
+EOF
+Esto usa heredoc syntax.
+El EOF permite escribir texto de varias líneas.
+Importante:
+El cierre EOF debe estar solo en la línea.
+No debe tener espacios antes ni después.
+Dentro del heredoc se pueden interpolar valores con:
+${...}
+Ejemplos:
+${var.project_name}
+${var.environment}
+${random_pet.suffix.id}
+--------------------------------------------------------------------------------
+9. data.local_file.summary_read
+data "local_file" "summary_read" {
+  filename = local_file.summary.filename
+}
+Este data source lee el archivo creado por local_file.summary.
+La referencia clave es:
+local_file.summary.filename
+Eso significa:
+lee el archivo cuyo filename viene del recurso local_file.summary
+Esta referencia crea una dependencia implícita.
+--------------------------------------------------------------------------------
+10. Dependencia implícita
+Una dependencia implícita ocurre cuando un bloque usa un atributo de otro bloque.
+Ejemplo:
+data "local_file" "summary_read" {
+  filename = local_file.summary.filename
+}
+Terraform detecta que:
+data.local_file.summary_read depende de local_file.summary
+porque el data source necesita un valor producido por el resource.
+Terraform entiende el orden:
+1. Crear local_file.summary
+2. Leer data.local_file.summary_read
+No fue necesario escribir depends_on.
+Idea clave:
+Si un bloque referencia un atributo de otro bloque, Terraform crea automáticamente una dependencia implícita.
+--------------------------------------------------------------------------------
+11. depends_on
+En este lab no fue necesario usar depends_on.
+depends_on se usa para declarar una dependencia explícita cuando Terraform no puede inferirla por referencias.
+Ejemplo conceptual:
+resource "example" "a" {
+  depends_on = [example.b]
+}
+Pero en general, es mejor dejar que Terraform infiera dependencias mediante referencias.
+Regla práctica:
+Preferir dependencias implícitas cuando sea posible.
+Usar depends_on solo cuando la dependencia real no esté expresada por atributos referenciados.
+--------------------------------------------------------------------------------
+12. Plan observado
+El plan mostró:
++ create
+<= read (data resources)
+Significado:
++ create = Terraform va a crear un recurso.
+<= read = Terraform va a leer un data source.
+También mostró:
+data.local_file.summary_read will be read during apply
+(depends on a resource or a module with changes pending)
+Esto significa:
+Terraform no puede leer el data source durante plan porque depende de un recurso que todavía no existe.
+Lo va a leer durante apply, después de crear el recurso.
+--------------------------------------------------------------------------------
+13. known after apply
+En el plan aparecieron valores como:
+(known after apply)
+Esto significa:
+Terraform todavía no conoce ese valor durante plan.
+Lo conocerá después de ejecutar apply.
+Ejemplos:
+random_pet.suffix.id
+data.local_file.summary_read.content
+local_file.summary.id
+¿Por qué?
+Porque:
+random_pet.suffix.id no existe hasta que se cree el recurso random_pet.
+El contenido leído por data.local_file.summary_read no se conoce hasta que el archivo exista y sea leído.
+El id de local_file.summary se calcula después de crear el archivo.
+--------------------------------------------------------------------------------
+14. Outputs usados
+El archivo outputs.tf quedó así:
+output "summary_file_path" {
+  description = "Path of the generated summary file."
+  value       = local_file.summary.filename
+}
+
+output "summary_content_from_data_source" {
+  description = "Content read from the generated summary file."
+  value       = data.local_file.summary_read.content
+}
+
+output "random_suffix" {
+  description = "Random suffix generated by random_pet."
+  value       = random_pet.suffix.id
+}
+Conceptos:
+local_file.summary.filename = ruta del archivo creado
+data.local_file.summary_read.content = contenido leído por data source
+random_pet.suffix.id = valor generado por random_pet
+--------------------------------------------------------------------------------
+15. Warning corregido
+Se vio un warning al usar:
+value = local_file.summary
+Eso intentaba outputear el recurso completo.
+Terraform mostró un warning relacionado con un atributo deprecated:
+The deprecation originates from local_file.summary.sensitive_content
+Use the local_sensitive_file resource instead
+La corrección fue outputear un atributo específico:
+value = local_file.summary.filename
+Regla:
+En outputs, preferir atributos específicos en vez de outputear recursos completos.
+Ejemplos correctos:
+local_file.summary.filename
+data.local_file.summary_read.content
+random_pet.suffix.id
+--------------------------------------------------------------------------------
+16. Comandos usados
+terraform init
+terraform fmt
+terraform validate
+terraform plan
+terraform apply
+terraform output
+terraform destroy
+Pruebas de validación:
+terraform plan -var="environment=qa"
+terraform plan -var="file_count=10"
+--------------------------------------------------------------------------------
+17. ¿Qué pasaría si el data source lee un archivo inexistente?
+Si el data source intenta leer un archivo que no existe y no hay ninguna dependencia que lo cree antes, Terraform falla.
+Ejemplo:
+data "local_file" "missing" {
+  filename = "no-existe.txt"
+}
+Si ese archivo no existe, Terraform no puede leerlo.
+Idea clave:
+Un data source espera que lo que va a leer exista.
+No crea el objeto que consulta.
+--------------------------------------------------------------------------------
+18. Para qué sirven data sources en AWS
+En AWS, los data sources son muy importantes porque permiten consultar información existente.
+Ejemplos:
+data "aws_availability_zones" "available" {}
+Lee las Availability Zones disponibles.
+data "aws_caller_identity" "current" {}
+Lee información de la cuenta AWS actual.
+data "aws_region" "current" {}
+Lee la región actual.
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"]
+}
+Busca una AMI existente.
+Ejemplos de uso futuro para VPC/EKS:
+Obtener zonas disponibles para crear subnets.
+Leer una VPC existente.
+Leer subnets existentes.
+Obtener la cuenta AWS actual para construir ARNs.
+Buscar AMIs.
+Leer información de un cluster existente.
+--------------------------------------------------------------------------------
+19. Respuestas clave del lab
+1. Diferencia entre resource y data source
+resource crea, modifica, destruye o gestiona un objeto.
+data source lee información existente.
+2. Dependencia implícita vista
+data "local_file" "summary_read" {
+  filename = local_file.summary.filename
+}
+El data source depende del resource porque usa su atributo filename.
+3. Por qué data.local_file.summary_read depende de local_file.summary
+Porque el data source usa:
+local_file.summary.filename
+Terraform entiende que necesita el archivo creado por local_file.summary antes de poder leerlo.
+4. Qué pasa si el data source intenta leer algo que no existe
+Terraform falla, porque el data source no crea recursos; solo lee información existente.
+5. Para qué sirve un data source en AWS
+Sirve para consultar información ya existente, como regiones, availability zones, AMIs, VPCs, subnets, caller identity o recursos creados fuera del módulo actual.
+--------------------------------------------------------------------------------
+20. Resumen final corto
+resource gestiona el ciclo de vida de un objeto.
+data source lee información existente.
+Una dependencia implícita ocurre cuando un bloque usa atributos de otro bloque.
+Terraform usa esas referencias para decidir el orden correcto.
+local_file.summary crea un archivo.
+data.local_file.summary_read lee ese archivo.
+Como el data source usa local_file.summary.filename, Terraform sabe que depende del recurso.
+<= read significa que Terraform va a leer un data source.
+known after apply significa que Terraform conocerá el valor después de aplicar.
+depends_on sirve para dependencias explícitas, pero no siempre es necesario.
+En outputs conviene usar atributos específicos, no recursos completos.

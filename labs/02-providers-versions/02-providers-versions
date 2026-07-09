@@ -1,0 +1,421 @@
+Resumen de estudio — Lab 02: Providers, versiones y dependency lock file
+Contexto
+Este lab forma parte del repo de práctica:
+terraform-associate-eks-lab
+El objetivo del Lab 02 es entender cómo Terraform usa providers, cómo se definen restricciones de versiones, qué hace terraform init, para qué sirve .terraform.lock.hcl y cómo se actualizan providers con terraform init -upgrade.
+La carpeta del lab es:
+labs/02-providers-versions/
+Archivos principales:
+labs/02-providers-versions/
+├── README.md
+├── versions.tf
+├── main.tf
+├── outputs.tf
+└── .terraform.lock.hcl
+--------------------------------------------------------------------------------
+1. Objetivo del Lab 02
+Al terminar este lab, se debe poder explicar:
+Qué es required_version
+Qué es required_providers
+Qué es source
+Qué es version
+Qué hace terraform init
+Qué es .terraform.lock.hcl
+Qué hace terraform providers
+Qué hace terraform version
+Qué hace terraform init -upgrade
+Por qué se fijan versiones de providers
+Diferencia entre Terraform CLI y providers
+--------------------------------------------------------------------------------
+2. Terraform CLI vs Providers
+Terraform CLI y los providers son cosas diferentes.
+Terraform CLI
+Terraform CLI es el programa principal que se ejecuta con comandos como:
+terraform init
+terraform plan
+terraform apply
+terraform destroy
+Ejemplo de versión:
+Terraform v1.15.5
+Esto indica la versión del binario principal de Terraform instalado en la máquina.
+Providers
+Los providers son plugins que Terraform usa para interactuar con sistemas externos o generar recursos.
+Ejemplos:
+hashicorp/aws
+hashicorp/random
+hashicorp/local
+hashicorp/kubernetes
+hashicorp/helm
+En el lab se usaron:
+hashicorp/random
+hashicorp/local
+Ejemplo de versiones de providers:
+provider registry.terraform.io/hashicorp/local v2.9.0
+provider registry.terraform.io/hashicorp/random v3.9.0
+Idea clave:
+Terraform CLI es el programa principal.
+Los providers son plugins usados por Terraform.
+--------------------------------------------------------------------------------
+3. Archivo versions.tf
+El archivo versions.tf define restricciones de versión para Terraform CLI y para providers.
+Contenido usado en el lab:
+terraform {
+  required_version = ">= 1.8"
+
+  required_providers {
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
+
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
+  }
+}
+--------------------------------------------------------------------------------
+4. required_version
+required_version restringe la versión de Terraform CLI que puede usar este proyecto.
+Ejemplo:
+required_version = ">= 1.8"
+Significa:
+Este proyecto requiere Terraform CLI versión 1.8 o superior.
+Importante:
+required_version se refiere al CLI de Terraform, no a los providers.
+Ejemplo:
+Terraform CLI: v1.15.5
+Si el proyecto tiene:
+required_version = ">= 1.8"
+Terraform v1.15.5 cumple esa restricción.
+--------------------------------------------------------------------------------
+5. required_providers
+required_providers define qué providers necesita la configuración y qué restricciones de versión deben cumplir.
+Ejemplo:
+required_providers {
+  random = {
+    source  = "hashicorp/random"
+    version = "~> 3.7"
+  }
+
+  local = {
+    source  = "hashicorp/local"
+    version = "~> 2.5"
+  }
+}
+Esto significa:
+La configuración necesita el provider random.
+La configuración necesita el provider local.
+El provider random debe cumplir la restricción ~> 3.7.
+El provider local debe cumplir la restricción ~> 2.5.
+Idea clave:
+required_version restringe Terraform CLI.
+required_providers define providers y sus restricciones.
+--------------------------------------------------------------------------------
+6. source
+source indica la dirección del provider en el Terraform Registry.
+Ejemplo:
+source = "hashicorp/random"
+Se lee como:
+namespace/provider
+En este caso:
+hashicorp = namespace
+random = provider
+Ejemplos:
+source = "hashicorp/aws"
+source = "hashicorp/kubernetes"
+source = "hashicorp/helm"
+source = "hashicorp/local"
+source = "hashicorp/random"
+Idea clave:
+source = "hashicorp/random" indica que se usará el provider random publicado bajo el namespace hashicorp.
+--------------------------------------------------------------------------------
+7. Restricciones de versión con version
+La clave version dentro de un provider define qué versiones del provider están permitidas.
+Ejemplo:
+version = "~> 3.7"
+El operador ~> se llama pessimistic constraint.
+En este caso:
+~> 3.7 permite versiones >= 3.7.0 y < 4.0.0
+Ejemplos permitidos:
+3.7.0
+3.7.1
+3.8.0
+3.9.0
+Ejemplos no permitidos:
+4.0.0
+4.1.0
+--------------------------------------------------------------------------------
+8. Diferencia entre ~> 3.7 y ~> 3.7.0
+Estas restricciones parecen similares, pero no son iguales.
+~> 3.7
+version = "~> 3.7"
+Significa:
+>= 3.7.0 y < 4.0.0
+Permite:
+3.7.0
+3.8.0
+3.9.0
+No permite:
+4.0.0
+~> 3.7.0
+version = "~> 3.7.0"
+Significa:
+>= 3.7.0 y < 3.8.0
+Permite:
+3.7.0
+3.7.1
+3.7.2
+No permite:
+3.8.0
+3.9.0
+4.0.0
+Idea clave:
+~> 3.7 permite cualquier 3.x desde 3.7.
+~> 3.7.0 permite solamente 3.7.x.
+--------------------------------------------------------------------------------
+9. Ejemplo observado en el lab
+Con esta configuración:
+random = {
+  source  = "hashicorp/random"
+  version = "~> 3.7"
+}
+Terraform seleccionó:
+provider registry.terraform.io/hashicorp/random v3.9.0
+Esto es correcto porque:
+3.9.0 >= 3.7.0
+3.9.0 < 4.0.0
+También con esta configuración:
+local = {
+  source  = "hashicorp/local"
+  version = "~> 2.5"
+}
+Terraform seleccionó:
+provider registry.terraform.io/hashicorp/local v2.9.0
+Esto es correcto porque:
+2.9.0 >= 2.5.0
+2.9.0 < 3.0.0
+--------------------------------------------------------------------------------
+10. .terraform.lock.hcl
+.terraform.lock.hcl es el dependency lock file de Terraform.
+Este archivo registra las versiones exactas de los providers que Terraform seleccionó.
+Ejemplo conceptual:
+provider "registry.terraform.io/hashicorp/random" {
+  version = "3.9.0"
+}
+Diferencia con versions.tf
+versions.tf define el rango permitido:
+version = "~> 3.7"
+.terraform.lock.hcl define la versión exacta seleccionada:
+hashicorp/random v3.9.0
+Idea clave:
+versions.tf = rango permitido
+.terraform.lock.hcl = versión exacta seleccionada
+--------------------------------------------------------------------------------
+11. ¿Por qué se commitea .terraform.lock.hcl?
+.terraform.lock.hcl sí debe commitearse.
+Razones:
+Ayuda a que todos usen las mismas versiones exactas de providers.
+Evita diferencias entre máquinas.
+Evita diferencias entre desarrollo local y CI/CD.
+Mejora la reproducibilidad.
+Reduce problemas por actualizaciones inesperadas.
+Ejemplo:
+versions.tf permite random >= 3.7.0 y < 4.0.0.
+.terraform.lock.hcl fija random exactamente en 3.9.0.
+Así, otro developer o CI usará esa misma versión exacta, salvo que se ejecute terraform init -upgrade.
+--------------------------------------------------------------------------------
+12. terraform init
+terraform init inicializa el working directory de Terraform.
+En este lab, terraform init hizo cosas como:
+Buscar providers requeridos.
+Descargar providers compatibles.
+Crear la carpeta .terraform/.
+Crear o usar .terraform.lock.hcl.
+Inicializar backend, si existe configuración de backend.
+Ejemplo:
+terraform init
+Output observado:
+Initializing provider plugins found in the configuration...
+Finding hashicorp/local versions matching "~> 2.5"...
+Finding hashicorp/random versions matching "~> 3.7"...
+Using previously-installed hashicorp/local v2.9.0
+Using previously-installed hashicorp/random v3.9.0
+Terraform has been successfully initialized!
+Idea clave:
+terraform init prepara el directorio, descarga providers y respeta el lock file cuando puede.
+--------------------------------------------------------------------------------
+13. terraform providers
+terraform providers muestra los providers requeridos por la configuración.
+Ejemplo:
+terraform providers
+Output esperado:
+Providers required by configuration:
+.
+├── provider[registry.terraform.io/hashicorp/local] ~> 2.5
+└── provider[registry.terraform.io/hashicorp/random] ~> 3.7
+Idea clave:
+terraform providers responde qué providers necesita este módulo.
+--------------------------------------------------------------------------------
+14. terraform version
+terraform version muestra la versión del CLI de Terraform y puede mostrar providers seleccionados en el contexto actual.
+Ejemplo observado:
+Terraform v1.15.5
+on linux_amd64
++ provider registry.terraform.io/hashicorp/local v2.9.0
++ provider registry.terraform.io/hashicorp/random v3.9.0
+
+Your version of Terraform is out of date! The latest version is 1.15.6.
+Esto muestra dos cosas distintas:
+Terraform CLI: v1.15.5
+Provider local: v2.9.0
+Provider random: v3.9.0
+La advertencia de versión desactualizada se refiere al Terraform CLI, no a los providers.
+Idea clave:
+No confundir versión del Terraform CLI con versiones de providers.
+--------------------------------------------------------------------------------
+15. terraform init -upgrade
+terraform init -upgrade busca versiones más nuevas de providers que cumplan las restricciones del archivo versions.tf.
+También puede actualizar .terraform.lock.hcl.
+Ejemplo:
+Si versions.tf tiene:
+version = "~> 3.7"
+Terraform puede actualizar el provider random a una versión más nueva compatible como:
+3.9.0
+Pero no a:
+4.0.0
+porque 4.0.0 no cumple ~> 3.7.
+Idea clave:
+terraform init usa el lock file si puede.
+terraform init -upgrade intenta actualizar a la versión más nueva permitida por las restricciones.
+Frase precisa:
+terraform init -upgrade ignora las selecciones previas del lock file y busca las versiones más nuevas de providers que cumplan las restricciones configuradas.
+--------------------------------------------------------------------------------
+16. Ejercicio de cambio de restricción
+Si en versions.tf se cambia:
+version = "~> 3.7"
+por:
+version = "~> 3.7.0"
+Entonces la restricción cambia.
+Antes:
+~> 3.7 permite >= 3.7.0 y < 4.0.0
+Después:
+~> 3.7.0 permite >= 3.7.0 y < 3.8.0
+Si .terraform.lock.hcl tenía:
+random v3.9.0
+esa versión ya no cumple la restricción ~> 3.7.0.
+Terraform puede pedir ejecutar:
+terraform init -upgrade
+para seleccionar una versión compatible, por ejemplo una 3.7.x.
+--------------------------------------------------------------------------------
+17. Código usado en el lab
+versions.tf
+terraform {
+  required_version = ">= 1.8"
+
+  required_providers {
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
+
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
+  }
+}
+main.tf
+resource "random_id" "suffix" {
+  byte_length = 4
+}
+
+resource "random_pet" "name" {
+  length    = 2
+  separator = "-"
+}
+
+resource "local_file" "provider_notes" {
+  filename = "${path.module}/provider-notes.txt"
+
+  content = <<EOT
+Terraform provider lab
+
+Random pet: ${random_pet.name.id}
+Random suffix: ${random_id.suffix.hex}
+
+This file was created using:
+- hashicorp/random
+- hashicorp/local
+EOT
+}
+outputs.tf
+output "random_pet_name" {
+  description = "Random pet name generated by the random provider."
+  value       = random_pet.name.id
+}
+
+output "random_suffix" {
+  description = "Random suffix generated by the random provider."
+  value       = random_id.suffix.hex
+}
+
+output "notes_file" {
+  description = "Path to the generated provider notes file."
+  value       = local_file.provider_notes.filename
+}
+--------------------------------------------------------------------------------
+18. Comandos usados en el lab
+terraform init
+terraform providers
+terraform version
+terraform fmt
+terraform validate
+terraform plan
+terraform apply
+terraform init -upgrade
+terraform destroy
+--------------------------------------------------------------------------------
+19. Archivos que se commitean en este lab
+Sí se commitean:
+README.md
+versions.tf
+main.tf
+outputs.tf
+.terraform.lock.hcl
+No se commitean:
+.terraform/
+terraform.tfstate
+terraform.tfstate.backup
+provider-notes.txt
+--------------------------------------------------------------------------------
+20. Preguntas clave para evaluación
+NotebookLM puede evaluar con preguntas sobre:
+1. Diferencia entre Terraform CLI y providers.
+2. Diferencia entre required_version y required_providers.
+3. Qué significa source = "hashicorp/random".
+4. Qué significa version = "~> 3.7".
+5. Qué versiones permite ~> 3.7.
+6. Qué versiones permite ~> 3.7.0.
+7. Diferencia entre versions.tf y .terraform.lock.hcl.
+8. Por qué se commitea .terraform.lock.hcl.
+9. Qué hace terraform init.
+10. Qué hace terraform init -upgrade.
+11. Qué muestra terraform providers.
+12. Qué muestra terraform version.
+13. Por qué Terraform pudo usar random v3.9.0 aunque la restricción decía ~> 3.7.
+14. Qué pasa si el lock file tiene una versión que ya no cumple las restricciones.
+15. Por qué no conviene dejar restricciones demasiado abiertas como >= 3.0.
+--------------------------------------------------------------------------------
+21. Resumen final corto
+required_version restringe la versión del Terraform CLI.
+required_providers define los providers necesarios y sus restricciones.
+source indica la dirección del provider en Terraform Registry.
+version define el rango de versiones permitidas.
+~> 3.7 permite >= 3.7.0 y < 4.0.0.
+~> 3.7.0 permite >= 3.7.0 y < 3.8.0.
+.terraform.lock.hcl guarda la versión exacta seleccionada de cada provider.
+terraform init prepara el directorio y descarga providers.
+terraform providers muestra los providers requeridos por la configuración.
+terraform version muestra la versión del CLI y providers seleccionados.
+terraform init -upgrade busca versiones más nuevas que cumplan las restricciones.

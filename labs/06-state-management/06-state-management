@@ -1,0 +1,301 @@
+Resumen de estudio — Lab 06: Terraform State Management
+Contexto
+Este lab forma parte del repo de práctica:
+terraform-associate-eks-lab
+La carpeta del lab es:
+labs/06-state-management/
+El objetivo del Lab 06 es entender cómo Terraform usa el state, cómo inspeccionarlo, qué es drift, qué pasa al renombrar recursos, para qué sirve un moved block y cuál es la diferencia entre destruir recursos y removerlos del state.
+--------------------------------------------------------------------------------
+1. Objetivo del Lab 06
+Al terminar este lab, se debe poder explicar:
+Qué es terraform.tfstate
+Qué guarda Terraform en el state
+Qué hace terraform state list
+Qué hace terraform state show
+Qué es drift
+Qué hace terraform plan -refresh-only
+Qué pasa al renombrar un recurso sin moved
+Para qué sirve un moved block
+Diferencia entre terraform destroy y terraform state rm
+Por qué no se debe editar terraform.tfstate a mano
+--------------------------------------------------------------------------------
+2. Qué es el state
+Terraform guarda información de los recursos que administra en un archivo llamado:
+terraform.tfstate
+El state representa lo que Terraform conoce y gestiona.
+Idea clave:
+El state no es el plan.
+El state es el registro de los recursos que Terraform gestiona y sus atributos conocidos.
+Ejemplo de recurso en state:
+local_file.application_config
+El state puede guardar atributos como:
+filename
+content hash
+id
+permissions
+provider
+resource address
+Frase importante:
+El state es la fuente de verdad de Terraform sobre los recursos que administra.
+--------------------------------------------------------------------------------
+3. Código usado en el lab
+versions.tf
+terraform {
+  required_version = ">= 1.8"
+
+  required_providers {
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
+  }
+}
+variables.tf
+variable "project_name" {
+  type    = string
+  default = "terraform-associate-lab"
+}
+
+variable "environment" {
+  type    = string
+  default = "dev"
+
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "Environment must be dev, staging, or prod."
+  }
+}
+Recurso inicial en main.tf
+resource "local_file" "app_config" {
+  filename = "${path.module}/${var.project_name}-${var.environment}-config.txt"
+
+  content = <<EOF
+project_name: ${var.project_name}
+environment: ${var.environment}
+managed_by: terraform
+EOF
+}
+Output inicial
+output "app_config_path" {
+  value = local_file.app_config.filename
+}
+--------------------------------------------------------------------------------
+4. Comandos básicos del state
+terraform state list
+Lista las direcciones de los recursos registrados en el state.
+Ejemplo:
+terraform state list
+Resultado esperado:
+local_file.app_config
+Después del rename con moved, puede aparecer:
+local_file.application_config
+Idea clave:
+state list muestra qué recursos Terraform está trackeando.
+--------------------------------------------------------------------------------
+terraform state show
+Muestra los atributos guardados en el state para un recurso específico.
+Ejemplo:
+terraform state show local_file.app_config
+o:
+terraform state show local_file.application_config
+Sirve para inspeccionar:
+filename
+id
+hashes
+permissions
+content
+Idea clave:
+state show permite ver los detalles que Terraform conoce sobre un recurso.
+--------------------------------------------------------------------------------
+5. Drift
+Drift ocurre cuando la infraestructura real cambia por fuera de Terraform.
+Ejemplo del lab:
+echo "manual change outside terraform" >> terraform-associate-lab-dev-config.txt
+Eso modifica manualmente el archivo que Terraform creó.
+Luego, al correr:
+terraform plan
+Terraform detecta que el recurso real ya no coincide con lo que espera.
+Idea clave:
+Drift = la realidad cambió fuera de Terraform.
+Más preciso:
+Drift ocurre cuando la infraestructura real cambia por fuera de Terraform y deja de coincidir con el state o con la configuración.
+Ejemplos reales en AWS:
+Alguien borra un security group desde la consola.
+Alguien cambia tags manualmente.
+Alguien modifica reglas de firewall fuera de Terraform.
+Alguien elimina una subnet o un IAM role.
+--------------------------------------------------------------------------------
+6. terraform plan -refresh-only
+terraform plan -refresh-only revisa la infraestructura real y propone actualizar el state para reflejar lo que existe.
+Diferencia importante:
+terraform plan normal:
+  propone cambios para que la infraestructura coincida con la configuración.
+
+terraform plan -refresh-only:
+  propone actualizar el state según la infraestructura real.
+No busca necesariamente corregir la infraestructura. Busca refrescar el state.
+Idea clave:
+refresh-only sirve para revisar diferencias entre el state y la realidad sin proponer cambios normales de infraestructura.
+--------------------------------------------------------------------------------
+7. Renombrar un recurso sin moved
+En el lab se cambió el recurso de:
+resource "local_file" "app_config" {
+a:
+resource "local_file" "application_config" {
+Eso cambió la dirección del recurso.
+Antes:
+local_file.app_config
+Después:
+local_file.application_config
+Terraform interpretó esto como:
+El recurso viejo ya no está en la configuración.
+Hay un recurso nuevo en la configuración.
+Por eso el plan mostró algo como:
+local_file.app_config will be destroyed
+local_file.application_config will be created
+
+Plan: 1 to add, 0 to change, 1 to destroy.
+Idea clave:
+Para Terraform, renombrar el nombre lógico de un recurso cambia su dirección en el state.
+Aunque el archivo real sea el mismo, Terraform no sabe automáticamente que es un rename.
+--------------------------------------------------------------------------------
+8. moved block
+Para decirle a Terraform que un recurso solo cambió de dirección, se usa un bloque moved.
+Ejemplo:
+moved {
+  from = local_file.app_config
+  to   = local_file.application_config
+}
+Este bloque se coloca en la configuración, al mismo nivel que los recursos, no dentro de un resource.
+Ejemplo:
+moved {
+  from = local_file.app_config
+  to   = local_file.application_config
+}
+
+resource "local_file" "application_config" {
+  filename = "${path.module}/${var.project_name}-${var.environment}-config.txt"
+
+  content = <<EOF
+project_name: ${var.project_name}
+environment: ${var.environment}
+managed_by: terraform
+EOF
+}
+Con esto, Terraform entiende:
+local_file.app_config fue movido a local_file.application_config.
+Idea clave:
+Un moved block le indica a Terraform que un recurso cambió de dirección en la configuración, para que actualice el state sin destruir y recrear el recurso.
+--------------------------------------------------------------------------------
+9. Por qué moved es importante
+Sin moved:
+Terraform quiere destruir el recurso viejo y crear uno nuevo.
+Con moved:
+Terraform actualiza la dirección del recurso en el state.
+Esto evita acciones peligrosas o innecesarias, especialmente en infraestructura real.
+Ejemplo real:
+Renombrar aws_security_group.web a aws_security_group.app.
+Renombrar aws_s3_bucket.assets a aws_s3_bucket.static_assets.
+Mover un recurso de un archivo a otro.
+Mover un recurso hacia dentro de un módulo.
+Frase para examen:
+moved se usa para refactorizar configuración Terraform sin perder tracking del recurso en el state.
+--------------------------------------------------------------------------------
+10. terraform state mv
+También existe un comando CLI para mover recursos en el state:
+terraform state mv local_file.app_config local_file.application_config
+Este comando mueve la dirección del recurso directamente en el state.
+Diferencia con moved:
+terraform state mv:
+  cambia el state mediante comando CLI.
+
+moved block:
+  deja documentado en el código que el recurso fue movido.
+En repos compartidos, el bloque moved suele ser mejor porque queda versionado y visible para el equipo.
+--------------------------------------------------------------------------------
+11. terraform destroy vs terraform state rm
+terraform destroy
+Destruye los recursos reales que Terraform gestiona y los elimina del state.
+Ejemplo:
+terraform destroy
+Idea:
+Destruye recurso real + actualiza state.
+terraform state rm
+Elimina un recurso del state, pero no destruye el recurso real.
+Ejemplo:
+terraform state rm local_file.application_config
+Después de eso:
+El archivo real puede seguir existiendo.
+Terraform ya no lo trackea.
+Idea clave:
+terraform destroy = destruye el recurso real y lo elimina del state.
+terraform state rm = elimina el recurso del state, pero no destruye el recurso real.
+--------------------------------------------------------------------------------
+12. Por qué no editar terraform.tfstate a mano
+No se debe editar terraform.tfstate manualmente porque es un archivo interno crítico.
+Riesgos:
+Romper la relación entre configuración y recursos reales.
+Causar planes incorrectos.
+Provocar destrucciones o recreaciones inesperadas.
+Generar inconsistencias difíciles de diagnosticar.
+Introducir errores de formato o IDs incorrectos.
+Idea clave:
+Nunca editar terraform.tfstate a mano salvo casos extremos y con muchísimo cuidado.
+Se deben usar comandos Terraform:
+terraform state list
+terraform state show
+terraform state mv
+terraform state rm
+moved blocks
+import blocks
+terraform import
+--------------------------------------------------------------------------------
+13. Por qué el state no se commitea
+Aunque este punto se vio antes, se refuerza en este lab.
+No se debe commitear:
+terraform.tfstate
+terraform.tfstate.backup
+Razones:
+Puede contener información sensible.
+Puede generar conflictos entre developers.
+Puede quedar desactualizado.
+Debe ser una fuente única de verdad.
+En proyectos reales debe estar en un backend remoto.
+Backends remotos típicos:
+AWS S3 + DynamoDB para locking
+HCP Terraform
+Azure Storage Account
+GCS bucket
+--------------------------------------------------------------------------------
+14. Respuestas clave del lab
+¿Qué guarda Terraform en el state?
+Guarda los recursos que Terraform gestiona y los atributos conocidos de esos recursos.
+¿Qué hace terraform state list?
+Lista las direcciones de los recursos registrados en el state.
+¿Qué hace terraform state show?
+Muestra los atributos guardados en el state para un recurso específico.
+¿Qué es drift?
+Drift ocurre cuando la infraestructura real cambia por fuera de Terraform y deja de coincidir con el state o con la configuración.
+¿Qué pasó cuando se renombró el recurso sin moved?
+Terraform quería destruir el recurso viejo y crear uno nuevo, aunque representaran el mismo archivo.
+¿Para qué sirve un moved block?
+Sirve para indicar que un recurso cambió de dirección en Terraform, evitando destruirlo y recrearlo innecesariamente.
+Diferencia entre terraform destroy y terraform state rm
+terraform destroy destruye el recurso real y lo elimina del state.
+terraform state rm elimina el recurso del state, pero no destruye el recurso real.
+¿Por qué no editar terraform.tfstate a mano?
+Porque es un archivo interno crítico. Si se edita mal, Terraform puede perder la relación entre configuración y recursos reales y generar planes peligrosos.
+--------------------------------------------------------------------------------
+15. Resumen final corto
+State = lo que Terraform sabe y gestiona.
+terraform.tfstate guarda recursos y atributos conocidos.
+state list muestra recursos trackeados.
+state show muestra detalles de un recurso en el state.
+Drift = cambios hechos fuera de Terraform.
+plan -refresh-only revisa la realidad y propone actualizar el state.
+Renombrar un recurso cambia su dirección en el state.
+Sin moved, Terraform puede querer destruir y crear.
+Con moved, Terraform entiende que el recurso fue renombrado.
+terraform destroy destruye recurso real y actualiza state.
+terraform state rm solo elimina del state, no destruye el recurso real.
+No se debe editar terraform.tfstate a mano.

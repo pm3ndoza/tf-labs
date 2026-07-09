@@ -1,26 +1,44 @@
-# Lab 01 - Terraform Local Basics
+# Lab 01 — Lab Inicial
 
-## Goal
+Primer laboratorio para entrar en el flujo básico de Terraform.
 
-Learn the basic Terraform workflow using the local and random providers.
+---
 
-## Commands
+## Objetivo
+
+Entender la secuencia mínima:
+
+```text
+Write -> Init -> Plan -> Apply
+```
+
+---
+
+## Conceptos
+
+- Qué es un working directory.
+- Qué es un root module.
+- Qué hacen `init`, `plan` y `apply`.
+- Qué archivos genera Terraform.
+- Qué es el state local.
+
+---
+
+## Comandos sugeridos
 
 ```bash
 terraform init
-terraform fmt
-terraform validate
 terraform plan
 terraform apply
 terraform destroy
 ```
 
-## Concepts
+---
 
-``` bash
-Provider
-Resource
-State
-Output
-Dependency lock file
+## Regla de examen
+
+```text
+terraform init prepara el directorio.
+terraform plan muestra cambios.
+terraform apply cambia infraestructura.
 ```

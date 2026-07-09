@@ -1,0 +1,1314 @@
+# HCP Terraform — Guía de estudio rápida para Terraform Associate 004
+
+> Enfoque: lo que necesitamos saber para el examen y para no confundir HCP Terraform con backend, workspace local, módulos o providers.
+
+---
+
+## 1. Qué es HCP Terraform
+
+HCP Terraform es la plataforma gestionada de HashiCorp para ejecutar, revisar y gobernar Terraform en equipo.
+
+En vez de que cada persona ejecute todo desde su laptop, HCP Terraform puede centralizar:
+
+- State remoto.
+- Runs remotos.
+- Planes y applies.
+- Variables por workspace.
+- Historial de runs.
+- Integración con Git/VCS.
+- Aprobaciones manuales.
+- Policy checks.
+- Drift detection.
+- Projects y organización de workspaces.
+- Variable sets.
+- Private registry.
+
+Regla de examen:
+
+```text
+Terraform CLI = comandos locales
+HCP Terraform = colaboración, remote runs, governance y state remoto gestionado
+```
+
+---
+
+## 2. Organización mental
+
+La jerarquía básica:
+
+```text
+Organization
+  Project
+    Workspace
+      State
+      Runs
+      Variables
+```
+
+Ejemplo:
+
+```text
+Pormel
+  Project: retail-app
+    Workspace: retail-dev
+    Workspace: retail-stage
+    Workspace: retail-prod
+
+  Project: shared-platform
+    Workspace: network-prod
+    Workspace: dns-prod
+```
+
+### Project
+
+Un **project** agrupa workspaces relacionados.
+
+Sirve para organizar por aplicación, equipo, ownership, dominio, plataforma o grupo de ambientes.
+
+Importante:
+
+```text
+Project agrupa workspaces.
+Project NO fusiona states.
+Project NO ejecuta Terraform.
+Project NO reemplaza workspaces.
+```
+
+### Workspace
+
+El **workspace de HCP Terraform** es la unidad donde viven:
+
+- State.
+- Runs.
+- Variables.
+- Configuración de ejecución.
+- Historial.
+- Conexión VCS.
+- Aprobaciones.
+- Policy checks.
+
+Regla clave:
+
+```text
+Workspace = state + runs
+Project = agrupación
+Variable set = variables compartidas
+```
+
+---
+
+## 3. Workspace de HCP Terraform vs Terraform CLI workspace
+
+No confundir.
+
+### Terraform CLI workspace
+
+Es una forma de tener varias instancias de state para la misma configuración local.
+
+```bash
+terraform workspace list
+terraform workspace select dev
+terraform workspace new prod
+```
+
+### HCP Terraform workspace
+
+Es un objeto de la plataforma HCP Terraform. Tiene su propio state, runs, variables, conexión VCS, historial, etc.
+
+Regla de examen:
+
+```text
+CLI workspace = selector de state local/remoto en CLI
+HCP workspace = unidad de ejecución, state y colaboración en HCP Terraform
+```
+
+---
+
+## 4. State en HCP Terraform
+
+HCP Terraform mantiene el state remoto dentro del workspace.
+
+Eso significa:
+
+```text
+El state sigue existiendo.
+HCP Terraform lo gestiona remotamente.
+```
+
+Error típico de examen:
+
+```text
+"HCP Terraform elimina la necesidad de state"
+```
+
+Falso.
+
+Respuesta correcta:
+
+```text
+HCP Terraform gestiona state remoto, pero Terraform sigue necesitando state.
+```
+
+---
+
+## 5. Backend remoto vs HCP Terraform
+
+Un backend responde:
+
+```text
+¿Dónde se guarda y coordina el state?
+```
+
+Un provider responde:
+
+```text
+¿A qué API/cloud/región/cuenta se conecta Terraform?
+```
+
+HCP Terraform puede actuar como backend/state remoto y también como plataforma de ejecución remota.
+
+Regla:
+
+```text
+backend = state
+provider = APIs de infraestructura
+HCP Terraform = plataforma de colaboración, runs remotos y governance
+```
+
+---
+
+## 6. Execution mode: Remote
+
+Cuando un workspace tiene:
+
+```text
+Execution mode: Remote
+```
+
+los runs se ejecutan en HCP Terraform, no en tu laptop.
+
+Esto aplica a:
+
+- Plan.
+- Apply.
+- Uso de variables del workspace.
+- Provider versions/config definidas por el run.
+- State del workspace.
+
+Regla de examen:
+
+```text
+Remote execution = HCP Terraform ejecuta el run.
+```
+
+---
+
+## 7. Tipos de workflow en HCP Terraform
+
+### 7.1 VCS-driven workflow
+
+El workspace se conecta a un repo Git.
+
+Ejemplo:
+
+```text
+Workspace: prod-network
+VCS repository: acme/networking
+Tracked branch: main
+```
+
+Flujo:
+
+```text
+1. Cambias Terraform en una branch.
+2. Abres Pull Request.
+3. HCP Terraform genera speculative plan.
+4. Revisan el PR y el plan.
+5. Se mergea a main.
+6. HCP Terraform genera el run real.
+7. Se aprueba/aplica según configuración.
+8. Queda historial del run.
+```
+
+Ideal cuando el equipo quiere Git como fuente de verdad, pull requests, review antes de apply, historial auditable y runs automáticos al cambiar el repo.
+
+Regla:
+
+```text
+Cambios en Git disparan runs en HCP Terraform = VCS-driven
+```
+
+### 7.2 CLI-driven workflow
+
+La persona ejecuta desde su laptop:
+
+```bash
+terraform plan
+terraform apply
+```
+
+Pero el run puede ejecutarse remotamente en HCP Terraform si está configurado para remote operations.
+
+Diferencia clave:
+
+```text
+CLI-driven = el usuario dispara desde CLI
+VCS-driven = Git/push/PR dispara el run
+```
+
+### 7.3 API-driven workflow
+
+Los runs se disparan por API.
+
+Uso típico:
+
+- Automatizaciones.
+- Plataformas internas.
+- Pipelines propios.
+- Integraciones custom.
+
+Regla:
+
+```text
+API-driven = un sistema externo llama la API de HCP Terraform para crear runs
+```
+
+---
+
+## 8. Pull Requests y speculative plans
+
+Un **speculative plan** es un plan generado para revisar un cambio antes de mergear/aplicar.
+
+Sirve para responder:
+
+```text
+Si este PR se mergea, ¿qué intentaría cambiar Terraform?
+```
+
+Importante:
+
+```text
+Speculative plan = plan de revisión
+Speculative plan NO aplica cambios
+```
+
+Ejemplo de pregunta:
+
+```text
+Pull requests: speculative plans before merge
+Run history: retained
+```
+
+Beneficio:
+
+```text
+Cambios revisados antes de apply y trazables después.
+```
+
+Regla de examen:
+
+```text
+PR + speculative plan + run history = review + audit trail
+```
+
+---
+
+## 9. Run history
+
+HCP Terraform guarda historial de runs.
+
+Esto permite auditar:
+
+- Qué se planeó.
+- Qué se aplicó.
+- Quién aprobó.
+- Qué commit lo disparó.
+- Cuándo ocurrió.
+- Resultado del run.
+- Policy checks.
+- Outputs/logs del run.
+
+Regla:
+
+```text
+Run history = trazabilidad/auditoría
+```
+
+No confundir con rollback automático. Terraform no hace rollback automático por tener run history.
+
+---
+
+## 10. Manual apply
+
+Un workspace puede estar configurado para que después del plan alguien tenga que aprobar el apply.
+
+Ejemplo:
+
+```text
+Apply method: Manual apply
+```
+
+Esto da un gate humano:
+
+```text
+Plan terminado -> revisión humana -> apply aprobado
+```
+
+Regla:
+
+```text
+Manual apply = aprobación humana antes de cambiar infraestructura
+```
+
+Pregunta típica:
+
+```text
+Execution mode: Remote
+Run trigger: VCS-driven
+Apply method: Manual apply
+Policy checks: Enabled
+```
+
+Respuesta:
+
+```text
+HCP Terraform proporciona runs remotos, policy checks y aprobación manual.
+```
+
+---
+
+## 11. Policy checks
+
+Los **policy checks** evalúan un run contra reglas organizacionales antes de permitir el apply.
+
+Se usan para governance.
+
+Ejemplos de políticas:
+
+- Todos los recursos deben tener tags.
+- No permitir instancias demasiado grandes.
+- No permitir buckets públicos.
+- No permitir cambios destructivos sin aprobación.
+- No permitir recursos fuera de ciertas regiones.
+
+Regla de examen:
+
+```text
+Company rules / governance / block apply before apply = Policy checks
+```
+
+Ejemplo:
+
+```text
+Policy checks: 2 passed, 1 failed
+Apply status: Blocked
+```
+
+Interpretación:
+
+```text
+Una política falló y bloqueó el apply.
+```
+
+No confundir con:
+
+- `terraform validate`: solo revisa sintaxis/consistencia.
+- `terraform fmt`: solo formatea.
+- Variable sets: comparten valores, no bloquean runs.
+- Projects: agrupan workspaces, no inspeccionan plans.
+- Private registry: comparte módulos/providers, no evalúa policies.
+- Drift detection: detecta cambios fuera de Terraform, no es un policy gate antes del apply.
+
+Regla corta:
+
+```text
+Policy checks = reglas que pueden bloquear apply.
+```
+
+---
+
+## 12. Variable sets
+
+Un **variable set** permite compartir variables entre varios workspaces.
+
+Ejemplo:
+
+```text
+Variable set: common-aws
+  AWS_REGION = us-east-1
+  billing_owner = platform
+  default_tags = {...}
+```
+
+Uso típico:
+
+- Variables comunes.
+- Credenciales compartidas.
+- Región común.
+- Tags comunes.
+- Config por equipo/plataforma.
+
+Importante:
+
+```text
+Variable sets comparten valores.
+Variable sets NO organizan workspaces.
+Variable sets NO reemplazan projects.
+Variable sets NO validan estructuras como object(...).
+Variable sets NO son policy checks.
+```
+
+Regla:
+
+```text
+Shared variables across workspaces = variable sets
+```
+
+---
+
+## 13. Projects
+
+Projects organizan workspaces.
+
+Ejemplo:
+
+```text
+Project: retail-app
+  retail-dev
+  retail-stage
+  retail-prod
+
+Project: shared-platform
+  network-prod
+  dns-prod
+```
+
+Interpretación correcta:
+
+```text
+Agrupar workspaces relacionados en projects, manteniendo state separado por workspace.
+```
+
+Errores típicos:
+
+```text
+"Un project tiene un único state compartido" -> falso
+"Variable sets reemplazan projects" -> falso
+"Todos los workspaces deben ir en un solo project" -> falso
+```
+
+Regla corta:
+
+```text
+Project agrupa.
+Workspace guarda state y ejecuta runs.
+```
+
+---
+
+## 14. Private registry
+
+El private registry sirve para compartir módulos y providers aprobados internamente.
+
+Uso típico:
+
+- Módulos reutilizables internos.
+- Versionado de módulos.
+- Estándares de plataforma.
+- Reutilización segura.
+
+Ejemplo:
+
+```hcl
+module "network" {
+  source  = "appcorp/network/aws"
+  version = "2.4.0"
+}
+```
+
+Regla:
+
+```text
+Private registry = compartir módulos/providers aprobados
+```
+
+No confundir:
+
+```text
+Private registry NO bloquea applies por políticas.
+Private registry NO detecta drift.
+Private registry NO agrupa workspaces.
+```
+
+---
+
+## 15. Drift detection
+
+Drift significa que la infraestructura real cambió fuera de Terraform.
+
+Ejemplo:
+
+```text
+Terraform dejó un tag Environment=prod.
+Alguien lo cambió manualmente en AWS Console a Environment=test.
+```
+
+Eso es drift.
+
+HCP Terraform puede ayudar con drift detection, pero:
+
+```text
+Detectar drift NO significa corregirlo automáticamente en todos los ambientes.
+```
+
+Regla de examen:
+
+```text
+Drift detection = encontrar cambios out-of-band
+```
+
+No decir:
+
+```text
+Drift detection previene todo drift automáticamente.
+Drift detection corrige todos los ambientes automáticamente.
+```
+
+---
+
+## 16. HCP Terraform no hace rollback automático
+
+Terraform no es un sistema de rollback automático.
+
+Si un apply falla o si un cambio salió mal, normalmente debes:
+
+- Revisar el error.
+- Corregir configuración.
+- Volver a plan/apply.
+- Revertir código si corresponde.
+- Aplicar una corrección.
+
+Regla:
+
+```text
+HCP Terraform guarda historial y mejora control, pero no garantiza rollback automático.
+```
+
+Distractor típico:
+
+```text
+Failed infrastructure changes are automatically rolled back.
+```
+
+Falso.
+
+---
+
+## 17. HCP Terraform no elimina el state
+
+Distractor típico:
+
+```text
+State files are no longer needed for this workspace.
+```
+
+Falso.
+
+Interpretación correcta:
+
+```text
+Terraform sigue usando state.
+HCP Terraform lo gestiona remotamente dentro del workspace.
+```
+
+---
+
+## 18. HCP Terraform y review de planes
+
+Cuando la pregunta diga:
+
+```text
+The review must use the same workspace variables and versions as the real run.
+```
+
+La respuesta es:
+
+```text
+Review the workspace run's execution plan.
+```
+
+No usar como respuesta principal:
+
+```text
+Run terraform plan locally.
+```
+
+¿Por qué?
+
+Porque el plan local podría diferir por:
+
+- Variables distintas.
+- Provider versions distintas.
+- Terraform version distinta.
+- Workspace diferente.
+- Credenciales distintas.
+- State distinto.
+- Backend distinto.
+
+Regla:
+
+```text
+Para aprobar un cambio en HCP, revisar el execution plan del workspace run.
+```
+
+---
+
+## 19. HCP Terraform y VCS governance
+
+Cuando veas:
+
+```text
+Terraform in Git
+Pull request approval
+Tracked branch: main
+Speculative plans
+Run history
+```
+
+El beneficio correcto suele ser:
+
+```text
+Changes are reviewed before apply and remain traceable later.
+```
+
+O en español:
+
+```text
+Los cambios se revisan antes de aplicarse y quedan auditables después.
+```
+
+No elegir:
+
+```text
+No state needed.
+Automatic rollback.
+Automatic drift prevention.
+```
+
+---
+
+## 20. HCP Terraform vs comandos locales
+
+### terraform fmt
+
+Formatea archivos HCL.
+
+```bash
+terraform fmt
+terraform fmt -recursive
+terraform fmt -check
+```
+
+No hace governance.
+
+### terraform validate
+
+Valida sintaxis y consistencia interna.
+
+```bash
+terraform validate
+```
+
+No aplica policies organizacionales.
+
+### terraform plan
+
+Genera plan.
+
+```bash
+terraform plan
+```
+
+Localmente puede no representar el contexto real del workspace HCP.
+
+### terraform apply
+
+Aplica cambios.
+
+```bash
+terraform apply
+```
+
+No reemplaza aprobaciones, policies o run history.
+
+Regla:
+
+```text
+fmt/validate/plan/apply son comandos.
+HCP Terraform agrega colaboración, remote execution, governance y auditoría.
+```
+
+---
+
+## 21. Preguntas tipo examen y cómo responder
+
+### Caso 1
+
+```text
+A team wants every run in several shared HCP Terraform workspaces evaluated against company rules before apply can continue.
+```
+
+Respuesta:
+
+```text
+Policy checks
+```
+
+Por qué:
+
+```text
+Reglas organizacionales + bloquear apply = policy checks
+```
+
+### Caso 2
+
+```text
+Project: retail-app
+  Workspaces: retail-dev, retail-stage, retail-prod
+
+Goal: group by application/team ownership
+Constraint: keep each workspace state separate
+```
+
+Respuesta:
+
+```text
+Group related workspaces into projects, but keep separate state per workspace.
+```
+
+Regla:
+
+```text
+Project agrupa, workspace mantiene state separado.
+```
+
+### Caso 3
+
+```text
+Workspace: prod-network
+VCS repository: acme/networking
+Tracked branch: main
+Pull requests: speculative plans before merge
+Run history: retained
+```
+
+Respuesta:
+
+```text
+Changes are reviewed before apply and remain traceable later.
+```
+
+Regla:
+
+```text
+Git + PR + speculative plans + run history = review + audit trail.
+```
+
+### Caso 4
+
+```text
+Execution mode: Remote
+Run trigger: VCS-driven
+Apply method: Manual apply
+Policy checks: Enabled
+```
+
+Respuesta:
+
+```text
+HCP Terraform provides remote runs, policy checks, and manual approval gates.
+```
+
+### Caso 5
+
+```text
+Policy checks: 2 passed, 1 failed
+Apply status: Blocked
+```
+
+Respuesta:
+
+```text
+A policy set evaluated the run and blocked apply until the violation is resolved.
+```
+
+### Caso 6
+
+```text
+Engineers run plan/apply from laptops.
+They want repository changes to automatically start remote runs.
+```
+
+Respuesta:
+
+```text
+Connect the repository to an HCP Terraform workspace and use a VCS-driven workflow.
+```
+
+### Caso 7
+
+```text
+Need shared values across many workspaces.
+```
+
+Respuesta:
+
+```text
+Variable sets
+```
+
+### Caso 8
+
+```text
+Need to share approved reusable modules internally.
+```
+
+Respuesta:
+
+```text
+Private registry
+```
+
+### Caso 9
+
+```text
+Need to detect changes made outside Terraform.
+```
+
+Respuesta:
+
+```text
+Drift detection
+```
+
+### Caso 10
+
+```text
+Need centralized rules before apply.
+```
+
+Respuesta:
+
+```text
+Policy checks
+```
+
+---
+
+## 22. Chuleta rápida
+
+```text
+Organization
+  contiene projects y workspaces
+
+Project
+  agrupa workspaces por app/equipo/ownership
+
+Workspace
+  contiene state, runs, variables, historial
+
+Remote execution
+  runs ejecutados en HCP Terraform
+
+VCS-driven
+  Git dispara runs
+
+CLI-driven
+  usuario dispara run desde terraform CLI
+
+API-driven
+  sistema externo dispara run por API
+
+Speculative plan
+  plan de PR/revisión, no apply
+
+Run history
+  auditoría/trazabilidad
+
+Manual apply
+  aprobación humana antes del apply
+
+Policy checks
+  reglas organizacionales que pueden bloquear apply
+
+Variable sets
+  variables compartidas entre workspaces
+
+Private registry
+  módulos/providers internos aprobados
+
+Drift detection
+  detecta cambios fuera de Terraform
+
+State
+  sigue existiendo; HCP lo gestiona remotamente
+```
+
+---
+
+## 23. Tabla de no confundir
+
+| Concepto | Sirve para | No sirve para |
+|---|---|---|
+| Project | Agrupar workspaces | Guardar state único |
+| Workspace | State, runs, variables | Reemplazar projects |
+| Variable set | Compartir variables | Bloquear apply |
+| Policy checks | Enforce governance | Compartir valores |
+| Private registry | Compartir módulos/providers | Detectar drift |
+| Drift detection | Detectar cambios fuera de Terraform | Rollback automático |
+| Speculative plan | Revisar PR antes de merge/apply | Aplicar cambios |
+| Run history | Auditoría | Deshacer cambios automáticamente |
+| Remote execution | Ejecutar runs en HCP | Eliminar state |
+| Manual apply | Gate humano | Validar sintaxis HCL |
+
+---
+
+## 24. Trampas comunes del examen
+
+### Trampa 1
+
+```text
+HCP Terraform means no state is needed.
+```
+
+Falso.
+
+Correcto:
+
+```text
+HCP Terraform gestiona state remoto.
+```
+
+### Trampa 2
+
+```text
+Policy checks are the same as terraform validate.
+```
+
+Falso.
+
+Correcto:
+
+```text
+terraform validate revisa configuración.
+Policy checks aplican reglas organizacionales al run.
+```
+
+### Trampa 3
+
+```text
+Variable sets enforce compliance.
+```
+
+Falso.
+
+Correcto:
+
+```text
+Variable sets comparten valores.
+Policy checks aplican compliance.
+```
+
+### Trampa 4
+
+```text
+Projects merge state across workspaces.
+```
+
+Falso.
+
+Correcto:
+
+```text
+Projects agrupan workspaces.
+Cada workspace mantiene su state.
+```
+
+### Trampa 5
+
+```text
+Run history means rollback automático.
+```
+
+Falso.
+
+Correcto:
+
+```text
+Run history da auditoría, no rollback automático.
+```
+
+### Trampa 6
+
+```text
+Drift detection prevents all drift.
+```
+
+Falso.
+
+Correcto:
+
+```text
+Drift detection identifica drift; no garantiza corrección automática.
+```
+
+### Trampa 7
+
+```text
+Private registry evaluates policy checks.
+```
+
+Falso.
+
+Correcto:
+
+```text
+Private registry comparte módulos/providers.
+Policy checks evalúan reglas.
+```
+
+### Trampa 8
+
+```text
+Local terraform plan is always the approval artifact for HCP Terraform.
+```
+
+Falso.
+
+Correcto:
+
+```text
+En HCP, revisar el execution plan del workspace run.
+```
+
+---
+
+## 25. Reglas de memorización
+
+```text
+Project agrupa.
+Workspace ejecuta y guarda state.
+Variable set comparte valores.
+Policy check bloquea apply.
+Private registry comparte módulos.
+Drift detection encuentra cambios externos.
+Speculative plan revisa PR.
+Run history audita.
+Manual apply aprueba.
+Remote execution ejecuta en HCP.
+```
+
+Versión ultra corta:
+
+```text
+HCP Terraform = remote runs + state remoto + review + governance + audit.
+```
+
+---
+
+## 26. Mini mapa de decisión
+
+Si la pregunta dice:
+
+```text
+company rules
+organizational standards
+before apply
+blocked apply
+```
+
+Respuesta:
+
+```text
+Policy checks
+```
+
+Si dice:
+
+```text
+group by team
+ownership boundary
+application grouping
+related workspaces
+```
+
+Respuesta:
+
+```text
+Projects
+```
+
+Si dice:
+
+```text
+separate state
+runs
+workspace variables
+plan/apply history
+```
+
+Respuesta:
+
+```text
+Workspace
+```
+
+Si dice:
+
+```text
+shared variables
+common values across workspaces
+credentials/tags/region
+```
+
+Respuesta:
+
+```text
+Variable sets
+```
+
+Si dice:
+
+```text
+approved reusable modules
+internal modules
+module sharing
+```
+
+Respuesta:
+
+```text
+Private registry
+```
+
+Si dice:
+
+```text
+out-of-band changes
+manual cloud console changes
+real infra changed outside Terraform
+```
+
+Respuesta:
+
+```text
+Drift detection
+```
+
+Si dice:
+
+```text
+pull request
+before merge
+plan only
+not apply
+```
+
+Respuesta:
+
+```text
+Speculative plan
+```
+
+Si dice:
+
+```text
+who changed what
+when was it applied
+which run/commit
+audit trail
+```
+
+Respuesta:
+
+```text
+Run history
+```
+
+---
+
+## 27. Cómo contestar bajo presión
+
+Primero identificar la palabra clave:
+
+```text
+Policy / rules / compliance / block apply -> Policy checks
+Group / team / ownership -> Project
+State / run / variables -> Workspace
+Shared values -> Variable set
+Reusable internal modules -> Private registry
+Out-of-band change -> Drift detection
+PR before merge -> Speculative plan
+Audit later -> Run history
+Human gate -> Manual apply
+Remote centralized execution -> Remote execution
+```
+
+Después descartar exageraciones:
+
+```text
+"automatically rollback" -> casi siempre falso
+"no state needed" -> falso
+"prevents all drift" -> falso
+"project merges state" -> falso
+"variable sets enforce policy" -> falso
+```
+
+---
+
+## 28. Resumen final
+
+HCP Terraform no cambia la base conceptual de Terraform: sigue habiendo configuración, providers, plan, apply y state.
+
+Lo que agrega es una capa de plataforma para trabajar en equipo:
+
+```text
+State remoto gestionado
+Runs remotos
+Integración con Git
+Speculative plans
+Aprobaciones manuales
+Policy checks
+Projects
+Variable sets
+Run history
+Private registry
+Drift detection
+```
+
+Para el examen, la mayoría de preguntas HCP se resuelven distinguiendo:
+
+```text
+Organización -> Projects
+Ejecución/state -> Workspaces
+Compartir variables -> Variable sets
+Governance -> Policy checks
+Auditoría -> Run history
+PR review -> Speculative plans
+Módulos internos -> Private registry
+Cambios manuales fuera de Terraform -> Drift detection
+```
+
+
+este md es para pasarle al notebookllm
+
+Sí, ese .md está pensado para pasarlo a NotebookLM.
+
+Está armado como guía estructurada, con:
+
+- conceptos clave
+- reglas de examen
+- trampas comunes
+- mapas de decisión
+- ejemplos de preguntas tipo examen
+- diferencias entre Project, Workspace, Variable Sets, Policy Checks, etc.

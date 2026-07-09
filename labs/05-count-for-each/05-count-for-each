@@ -1,0 +1,453 @@
+Resumen de estudio — Lab 05: Count y For Each
+Contexto
+Este lab forma parte del repo de práctica:
+terraform-associate-eks-lab
+La carpeta del lab es:
+labs/05-count-for-each/
+El objetivo del Lab 05 es entender cómo crear múltiples recursos usando count y for_each, y cuándo conviene usar cada uno.
+Este tema es importante para infraestructura real porque muchas veces se necesita crear varios recursos similares:
+subnets
+security group rules
+buckets
+node groups
+namespaces
+archivos por ambiente
+usuarios
+políticas
+--------------------------------------------------------------------------------
+1. Objetivo del Lab 05
+Al terminar este lab, se debe poder explicar:
+Qué es count
+Qué es count.index
+Qué es for_each
+Qué son each.key y each.value
+Diferencia entre count y for_each
+Cuándo conviene usar count
+Cuándo conviene usar for_each
+Cómo generar outputs a partir de recursos múltiples
+Por qué for_each es mejor para recursos con identidad estable
+--------------------------------------------------------------------------------
+2. Concepto principal
+Terraform permite crear múltiples instancias de un recurso usando:
+count
+for_each
+Ambos sirven para evitar duplicar bloques de código.
+En vez de escribir esto:
+resource "local_file" "file_0" {
+  filename = "file-0.txt"
+  content  = "file 0"
+}
+
+resource "local_file" "file_1" {
+  filename = "file-1.txt"
+  content  = "file 1"
+}
+
+resource "local_file" "file_2" {
+  filename = "file-2.txt"
+  content  = "file 2"
+}
+Se puede usar count o for_each.
+--------------------------------------------------------------------------------
+3. count
+count sirve para crear varias instancias de un mismo recurso usando un número.
+Ejemplo:
+resource "local_file" "count_files" {
+  count = var.file_count
+
+  filename = "${path.module}/count-file-${count.index}.txt"
+
+  content = <<EOF
+project name: ${var.project_name}
+index: ${count.index}
+EOF
+}
+Si:
+file_count = 3
+Terraform crea:
+local_file.count_files[0]
+local_file.count_files[1]
+local_file.count_files[2]
+Y los archivos:
+count-file-0.txt
+count-file-1.txt
+count-file-2.txt
+Idea clave:
+count crea múltiples recursos identificados por índice numérico.
+--------------------------------------------------------------------------------
+4. count.index
+count.index representa el índice de la instancia actual creada con count.
+Empieza en:
+0
+Ejemplo:
+filename = "${path.module}/count-file-${count.index}.txt"
+Si count = 3, entonces:
+count.index = 0
+count.index = 1
+count.index = 2
+Uso típico:
+Crear nombres únicos
+Asignar índices
+Crear archivos o recursos numerados
+--------------------------------------------------------------------------------
+5. Variable usada para count
+En el lab se usó una variable:
+variable "file_count" {
+  type    = number
+  default = 3
+
+  validation {
+    condition     = var.file_count >= 1 && var.file_count <= 5
+    error_message = "file_count must be between 1 and 5."
+  }
+}
+Esta variable define cuántos archivos se crean con count.
+Prueba válida:
+terraform plan -var="file_count=5"
+Terraform debería planificar 5 archivos.
+Prueba inválida:
+terraform plan -var="file_count=10"
+Debe fallar porque file_count debe estar entre 1 y 5.
+--------------------------------------------------------------------------------
+6. for_each
+for_each sirve para crear una instancia por cada elemento de una colección.
+Normalmente se usa con:
+map
+set
+En el lab se usó con un map(string).
+Ejemplo:
+resource "local_file" "environment_files" {
+  for_each = var.environment_descriptions
+
+  filename = "${path.module}/env-${each.key}.txt"
+
+  content = <<EOF
+environment: ${each.key}
+description: ${each.value}
+EOF
+}
+Si el map es:
+environment_descriptions = {
+  dev     = "Development environment"
+  staging = "Staging environment"
+  prod    = "Production environment"
+}
+Terraform crea:
+local_file.environment_files["dev"]
+local_file.environment_files["staging"]
+local_file.environment_files["prod"]
+Y los archivos:
+env-dev.txt
+env-staging.txt
+env-prod.txt
+Idea clave:
+for_each crea múltiples recursos identificados por clave.
+--------------------------------------------------------------------------------
+7. each.key y each.value
+Cuando se usa for_each con un map:
+for_each = var.environment_descriptions
+Terraform expone:
+each.key
+each.value
+Para este map:
+{
+  dev     = "Development environment"
+  staging = "Staging environment"
+  prod    = "Production environment"
+}
+En la primera instancia:
+each.key   = dev
+each.value = Development environment
+En otra instancia:
+each.key   = staging
+each.value = Staging environment
+En otra:
+each.key   = prod
+each.value = Production environment
+Ejemplo de uso:
+filename = "${path.module}/env-${each.key}.txt"
+content  = "description: ${each.value}"
+--------------------------------------------------------------------------------
+8. Variable usada para for_each
+En el lab se usó:
+variable "environment_descriptions" {
+  type = map(string)
+
+  default = {
+    dev     = "Development environment"
+    staging = "Staging environment"
+    prod    = "Production environment"
+  }
+}
+Este map contiene:
+clave = ambiente
+valor = descripción
+Ejemplo:
+dev = Development environment
+Esto permite crear un archivo por ambiente.
+--------------------------------------------------------------------------------
+9. Diferencia entre count y for_each
+La diferencia más importante es cómo Terraform identifica cada instancia.
+count
+Identifica recursos por índice numérico:
+local_file.count_files[0]
+local_file.count_files[1]
+local_file.count_files[2]
+for_each
+Identifica recursos por clave:
+local_file.environment_files["dev"]
+local_file.environment_files["staging"]
+local_file.environment_files["prod"]
+Resumen:
+count = identidad por número
+for_each = identidad por clave
+--------------------------------------------------------------------------------
+10. Cuándo usar count
+Usar count cuando:
+solo importa la cantidad
+los recursos son casi idénticos
+no hay una identidad natural para cada recurso
+Ejemplos:
+crear 3 archivos temporales
+crear N recursos iguales
+crear réplicas simples
+Ejemplo:
+count = var.file_count
+Si solo quiero crear 3 copias, count es suficiente.
+--------------------------------------------------------------------------------
+11. Cuándo usar for_each
+Usar for_each cuando cada recurso tiene una identidad clara o clave estable.
+Ejemplos:
+ambientes: dev, staging, prod
+subnets por nombre
+node groups por nombre
+usuarios por username
+buckets por nombre
+security group rules por clave
+namespaces por nombre
+Ejemplo:
+for_each = var.environment_descriptions
+Cada ambiente tiene una clave estable:
+dev
+staging
+prod
+Idea clave:
+for_each es mejor cuando cada recurso tiene nombre o identidad propia.
+--------------------------------------------------------------------------------
+12. Por qué for_each suele ser más seguro para recursos con identidad
+Con count, Terraform usa índices:
+[0]
+[1]
+[2]
+Si se cambia el orden de una lista, Terraform puede interpretar que varios recursos cambiaron.
+Con for_each, Terraform usa claves:
+["dev"]
+["staging"]
+["prod"]
+Las claves son más estables y expresivas.
+Ejemplo:
+dev sigue siendo dev
+prod sigue siendo prod
+Por eso, para recursos por ambiente, normalmente conviene for_each.
+Frase importante:
+Usar count cuando importa la cantidad.
+Usar for_each cuando importa la identidad.
+--------------------------------------------------------------------------------
+13. Plan observado
+El plan mostró recursos creados con count:
+local_file.count_files[0]
+local_file.count_files[1]
+local_file.count_files[2]
+Y recursos creados con for_each:
+local_file.environment_files["dev"]
+local_file.environment_files["staging"]
+local_file.environment_files["prod"]
+También mostró:
+Plan: 6 to add, 0 to change, 0 to destroy.
+Esto significa:
+3 archivos creados con count
+3 archivos creados con for_each
+Total:
+6 recursos para crear
+--------------------------------------------------------------------------------
+14. Outputs con recursos múltiples
+Cuando un recurso usa count, se vuelve una lista de instancias.
+Para obtener sus filenames:
+output "count_files_paths" {
+  value = [
+    for file in local_file.count_files : file.filename
+  ]
+}
+Resultado:
+[
+  "./count-file-0.txt",
+  "./count-file-1.txt",
+  "./count-file-2.txt"
+]
+Cuando un recurso usa for_each, se vuelve un map de instancias.
+Para obtener sus filenames:
+output "environment_file_paths" {
+  value = {
+    for env, file in local_file.environment_files :
+    env => file.filename
+  }
+}
+Resultado:
+{
+  dev     = "./env-dev.txt"
+  staging = "./env-staging.txt"
+  prod    = "./env-prod.txt"
+}
+--------------------------------------------------------------------------------
+15. For expressions
+En los outputs se usaron for expressions.
+Para lista
+[for file in local_file.count_files : file.filename]
+Esto recorre cada instancia de local_file.count_files y devuelve una lista de filenames.
+Para map
+{
+  for env, file in local_file.environment_files :
+  env => file.filename
+}
+Esto recorre cada instancia de local_file.environment_files y devuelve un map donde:
+key = env
+value = file.filename
+--------------------------------------------------------------------------------
+16. Pruebas realizadas
+Cambiar cantidad con count
+terraform plan -var="file_count=5"
+Si antes había 3 archivos, Terraform debería planificar crear 2 más:
+count-file-3.txt
+count-file-4.txt
+Valor inválido
+terraform plan -var="file_count=10"
+Debe fallar por la validación:
+file_count must be between 1 and 5.
+Agregar un ambiente con for_each
+terraform plan -var='environment_descriptions={dev="Dev env",staging="Staging env",prod="Prod env",qa="QA env"}'
+Terraform debería planificar crear:
+local_file.environment_files["qa"]
+Archivo nuevo:
+env-qa.txt
+Esto demuestra que for_each maneja bien claves nuevas.
+--------------------------------------------------------------------------------
+17. Código usado en el lab
+versions.tf
+terraform {
+  required_version = ">= 1.8"
+
+  required_providers {
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
+  }
+}
+variables.tf
+variable "project_name" {
+  type    = string
+  default = "terraform-associate-lab"
+}
+
+variable "file_count" {
+  type    = number
+  default = 3
+
+  validation {
+    condition     = var.file_count >= 1 && var.file_count <= 5
+    error_message = "file_count must be between 1 and 5."
+  }
+}
+
+variable "environments" {
+  type    = list(string)
+  default = ["dev", "staging", "prod"]
+}
+
+variable "environment_descriptions" {
+  type = map(string)
+
+  default = {
+    dev     = "Development environment"
+    staging = "Staging environment"
+    prod    = "Production environment"
+  }
+}
+main.tf
+resource "local_file" "count_files" {
+  count = var.file_count
+
+  filename = "${path.module}/count-file-${count.index}.txt"
+
+  content = <<EOF
+project name: ${var.project_name}
+index: ${count.index}
+EOF
+}
+
+resource "local_file" "environment_files" {
+  for_each = var.environment_descriptions
+
+  filename = "${path.module}/env-${each.key}.txt"
+
+  content = <<EOF
+environment: ${each.key}
+description: ${each.value}
+EOF
+}
+outputs.tf
+output "count_files_paths" {
+  value = [
+    for file in local_file.count_files : file.filename
+  ]
+}
+
+output "environment_file_paths" {
+  value = {
+    for env, file in local_file.environment_files :
+    env => file.filename
+  }
+}
+--------------------------------------------------------------------------------
+18. Comandos usados
+terraform init
+terraform fmt
+terraform validate
+terraform plan
+terraform apply
+terraform output
+terraform destroy
+Pruebas:
+terraform plan -var="file_count=5"
+terraform plan -var="file_count=10"
+terraform plan -var='environment_descriptions={dev="Dev env",staging="Staging env",prod="Prod env",qa="QA env"}'
+--------------------------------------------------------------------------------
+19. Respuestas clave del lab
+¿Para qué sirve count?
+count sirve para crear varias instancias de un mismo recurso usando un número.
+¿Qué es count.index?
+count.index es el índice numérico de la instancia actual creada con count. Empieza en 0.
+¿Para qué sirve for_each?
+for_each sirve para crear una instancia por cada elemento de una colección, normalmente un map o un set.
+¿Qué diferencia hay entre count y for_each?
+count identifica recursos por índice numérico.
+for_each identifica recursos por clave.
+¿Qué son each.key y each.value?
+each.key es la clave actual del map.
+each.value es el valor asociado a esa clave.
+¿Cuál usar para recursos por ambiente?
+Usaría for_each porque cada ambiente tiene una identidad estable: dev, staging y prod.
+--------------------------------------------------------------------------------
+20. Resumen final corto
+count crea múltiples recursos usando un número.
+count.index representa el índice actual y empieza en 0.
+for_each crea múltiples recursos a partir de una colección.
+for_each con map usa claves y valores.
+each.key es la clave actual.
+each.value es el valor actual.
+count identifica recursos por índice.
+for_each identifica recursos por clave.
+Usar count cuando solo importa la cantidad.
+Usar for_each cuando cada recurso tiene identidad propia.
+Para ambientes como dev, staging y prod, normalmente conviene for_each.
+Los outputs pueden usar for expressions para transformar listas o maps de recursos.

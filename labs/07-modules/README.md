@@ -2,7 +2,34 @@
 
 ## Goal
 
-Understand root modules, child modules, module inputs, module outputs, and variable scope.
+Understand root modules, child modules, module inputs, module outputs, and variable scope. and Entender la diferencia entre root module y child module.
+
+---
+
+## Estructura
+
+```text
+.
+├── main.tf
+├── variables.tf
+├── outputs.tf
+└── modules/
+    └── config_file/
+```
+
+---
+
+## Conceptos
+
+- Root module.
+- Child module.
+- `module` block.
+- `source`.
+- Variables como inputs.
+- Outputs como interfaz de salida.
+- Reutilización.
+
+---
 
 ## Commands
 
@@ -36,4 +63,27 @@ terraform fmt -recursive
 terraform validate
 terraform plan
 terraform apply
+```
+
+---
+
+## Ejemplo conceptual
+
+```hcl
+module "config_file" {
+  source = "./modules/config_file"
+
+  filename = var.filename
+  content  = var.content
+}
+```
+
+---
+
+## No confundir
+
+```text
+source = dónde está el código del módulo.
+version = versión del módulo registry.
+required_providers.version = versión del provider.
 ```
