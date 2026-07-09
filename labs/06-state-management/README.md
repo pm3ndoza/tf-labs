@@ -1,14 +1,20 @@
-# Lab 06 — State Management
+# Lab 06 - Gestión de state
 
 Este lab practica cómo Terraform usa y manipula state.
 
----
+## Archivos del lab
+
+```text
+main.tf       recursos usados para practicar state
+variables.tf  entradas del lab
+outputs.tf    salidas del lab
+versions.tf   versión de Terraform y providers
+tfplan.json   ejemplo de plan en JSON
+```
 
 ## Objetivo
 
-Entender que state no es solo un archivo: es el mapeo entre configuración y objetos reales.
-
----
+Entender que el state no es solo un archivo: es el mapeo entre la configuración de Terraform y los objetos reales.
 
 ## Conceptos
 
@@ -21,29 +27,29 @@ Entender que state no es solo un archivo: es el mapeo entre configuración y obj
 - Riesgo de editar state manualmente.
 - Drift.
 
----
-
 ## Comandos
 
 ```bash
+terraform fmt
+terraform init
+terraform validate
+terraform plan
+terraform apply
 terraform state list
 terraform state show <address>
 terraform state rm <address>
 terraform import <address> <id>
+terraform show -json plan > tfplan.json
 ```
-
----
 
 ## Reglas de examen
 
 ```text
-state list = lista direcciones
-state show = muestra detalles de una dirección
-state rm = Terraform olvida, pero no destruye
-import = adopta recurso existente en state
+state list = lista direcciones gestionadas.
+state show = muestra detalles de una dirección.
+state rm   = Terraform olvida el objeto, pero no lo destruye.
+import     = adopta un recurso existente dentro del state.
 ```
-
----
 
 ## Seguridad
 

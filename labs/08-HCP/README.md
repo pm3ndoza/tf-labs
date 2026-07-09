@@ -1,14 +1,10 @@
-# Lab 08 — HCP Terraform
+# Lab 08 - HCP Terraform
 
 Este lab documenta conceptos de HCP Terraform para el examen Terraform Associate 004.
-
----
 
 ## Objetivo
 
 Entender HCP Terraform como plataforma de colaboración, ejecución remota, governance y state remoto gestionado.
-
----
 
 ## Conceptos clave
 
@@ -29,7 +25,9 @@ Private registry
 Drift detection
 ```
 
----
+## Qué se practica en este directorio
+
+Este lab es conceptual. No contiene configuración `.tf`; sirve como guía de estudio para diferenciar workflow local, ejecución remota y gobierno en HCP Terraform.
 
 ## Reglas de examen
 
@@ -43,8 +41,6 @@ Run history da auditoría.
 Drift detection detecta cambios fuera de Terraform.
 Private registry comparte módulos/providers.
 ```
-
----
 
 ## Trampas
 

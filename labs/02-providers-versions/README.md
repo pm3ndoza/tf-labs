@@ -1,58 +1,48 @@
-# Lab 02 — Providers y Versions
+# Lab 02 - Providers y versiones
 
-Este lab practica cómo Terraform declara e instala providers.
+Este lab practica cómo Terraform declara, instala y bloquea versiones de providers.
 
----
+## Archivos del lab
+
+```text
+versions.tf          required_version y required_providers
+main.tf              recursos usados para probar providers
+outputs.tf           valores generados por el lab
+provider-notes.txt   notas de apoyo
+.terraform.lock.hcl  lock file generado por terraform init
+```
 
 ## Objetivo
 
-Entender la diferencia entre:
+Distinguir dos responsabilidades:
 
 ```text
-required_providers = qué provider/plugin necesito
-provider block = cómo configuro ese provider
+required_providers = qué plugin necesita Terraform y qué versión acepta
+provider block     = cómo se configura el provider para usar una API
 ```
 
----
+## Conceptos
 
-## Commands
+- `terraform.required_providers`.
+- Source del provider, por ejemplo `hashicorp/local`.
+- Constraints de versión.
+- `.terraform.lock.hcl`.
+- Instalación y actualización de providers.
+- Outputs y locals de apoyo.
+
+## Comandos
 
 ```bash
+terraform fmt
 terraform init
 terraform providers
 terraform version
-terraform fmt
 terraform validate
 terraform plan
 terraform apply
 terraform init -upgrade
 terraform destroy
 ```
-
----
-
-## Archivos relevantes
-
-```text
-versions.tf
-main.tf
-outputs.tf
-provider-notes.txt
-```
-
----
-
-## Conceptos
-
-- `terraform.required_providers`.
-- Version constraints.
-- Provider source.
-- Provider configuration.
-- `.terraform.lock.hcl`.
-- Outputs.
-- Locals.
-
----
 
 ## Ejemplo conceptual
 
@@ -67,21 +57,18 @@ terraform {
 }
 ```
 
----
-
 ## Regla de examen
 
 ```text
-required_providers instala/limita plugins.
-provider block configura cómo usar la API.
+required_providers declara e instala plugins.
+El provider block configura cómo Terraform usa esos plugins.
+El lock file fija selecciones concretas para ejecuciones reproducibles.
 ```
-
----
 
 ## No confundir
 
 ```text
-module version != provider version
-backend != provider
-workspace != provider
+Versión de módulo != versión de provider.
+Backend != provider.
+Workspace != provider.
 ```

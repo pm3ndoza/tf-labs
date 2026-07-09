@@ -1,10 +1,10 @@
-# Lab 07 - Modules
+# Lab 07 - Módulos
 
-## Goal
+Este lab practica la relación entre un root module y un child module local. El root module llama al módulo ubicado en `modules/config_file` y le pasa valores explícitos.
 
-Understand root modules, child modules, module inputs, module outputs, and variable scope. and Entender la diferencia entre root module y child module.
+## Objetivo
 
----
+Entender root modules, child modules, inputs, outputs y alcance de variables.
 
 ## Estructura
 
@@ -15,9 +15,10 @@ Understand root modules, child modules, module inputs, module outputs, and varia
 ├── outputs.tf
 └── modules/
     └── config_file/
+        ├── main.tf
+        ├── variables.tf
+        └── outputs.tf
 ```
-
----
 
 ## Conceptos
 
@@ -28,10 +29,9 @@ Understand root modules, child modules, module inputs, module outputs, and varia
 - Variables como inputs.
 - Outputs como interfaz de salida.
 - Reutilización.
+- Alcance de variables.
 
----
-
-## Commands
+## Comandos
 
 ```bash
 terraform init
@@ -41,31 +41,7 @@ terraform plan
 terraform apply
 terraform output
 terraform destroy
-Concepts
-root module
-child module
-module source
-module inputs
-module outputs
-variable scope
 ```
----
-
-# Paso 8 — Probar
-
-
-```bash
-cd labs/07-modules
-
-
-terraform init
-terraform fmt -recursive
-terraform validate
-terraform plan
-terraform apply
-```
-
----
 
 ## Ejemplo conceptual
 
@@ -78,12 +54,10 @@ module "config_file" {
 }
 ```
 
----
-
 ## No confundir
 
 ```text
-source = dónde está el código del módulo.
-version = versión del módulo registry.
+source = ubicación del código del módulo.
+version = versión de un módulo del registry.
 required_providers.version = versión del provider.
 ```

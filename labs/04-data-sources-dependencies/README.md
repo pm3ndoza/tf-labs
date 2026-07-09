@@ -1,8 +1,16 @@
-# Lab 04 — Data Sources y Dependencies
+# Lab 04 - Data sources y dependencias
 
-Este lab practica la diferencia entre leer infraestructura existente y gestionar infraestructura nueva.
+Este lab practica la diferencia entre leer información existente y gestionar objetos nuevos con Terraform.
 
----
+## Archivos del lab
+
+```text
+main.tf       data sources, resources y referencias
+locals.tf     valores derivados para el lab
+variables.tf  entradas configurables
+outputs.tf    valores para inspeccionar dependencias
+versions.tf   versión de Terraform y providers
+```
 
 ## Objetivo
 
@@ -13,13 +21,11 @@ data = leer objeto existente
 resource = gestionar lifecycle
 ```
 
----
-
 ## Conceptos
 
 - Data sources.
 - Resources.
-- Referencias entre recursos.
+- Referencias entre objetos.
 - Dependencias implícitas.
 - `depends_on` para dependencias explícitas.
 - Outputs.
@@ -45,11 +51,21 @@ Lee una VPC existente.
 Gestiona una subnet nueva.
 ```
 
----
+## Comandos
+
+```bash
+terraform fmt
+terraform init
+terraform validate
+terraform plan
+terraform apply
+terraform output
+terraform destroy
+```
 
 ## Regla de examen
 
 ```text
-Referencia como aws_vpc.main.id crea dependencia implícita.
-depends_on se usa si hay dependencia real sin referencia de atributos.
+Una referencia como aws_vpc.main.id crea una dependencia implícita.
+depends_on se usa cuando existe una dependencia real que no aparece como referencia de atributos.
 ```

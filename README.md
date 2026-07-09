@@ -1,20 +1,21 @@
-# Terraform Associate 004 Labs + POC EKS Platform
+# Terraform Labs y POC de Plataforma EKS
 
-Este repositorio reúne dos objetivos:
+Este repositorio agrupa material práctico para estudiar Terraform Associate 004 y una POC de plataforma EKS con una estructura cercana a un repositorio real de infraestructura.
 
-1. **Labs de estudio para Terraform Associate 004**.
-2. **POC reusable de plataforma EKS** usando una estructura realista de Terraform.
+La intención es que pueda usarse como material de práctica, referencia rápida y fuente para NotebookLM.
 
-La idea es que el repo sirva como fuente para NotebookLM, práctica personal y referencia rápida para repasar conceptos de Terraform con ejemplos reales.
+<p align="center">
+  <img src="docs/assets/tflab.png" width="1000">
+</p>
 
----
-
-## Estructura principal
+## Estructura
 
 ```text
 .
+├── docs/
+│   └── NOTEBOOKLM_INDEX.md
 ├── labs/
-│   ├── 01-Lab Inicial/
+│   ├── 01-local-basics/
 │   ├── 02-providers-versions/
 │   ├── 03-variables-types/
 │   ├── 04-data-sources-dependencies/
@@ -24,13 +25,14 @@ La idea es que el repo sirva como fuente para NotebookLM, práctica personal y r
 │   ├── 08-HCP/
 │   └── lab-09-eks-repo-structure/
 └── poc-eks-platform/
+    ├── bootstrap/backend/
+    ├── environments/
+    └── modules/
 ```
 
----
+## Cómo estudiar los labs
 
-## Cómo usar este repo para estudiar
-
-Flujo recomendado por lab:
+Cada lab tiene su propio README y su propio directorio de trabajo. El flujo base es:
 
 ```bash
 terraform fmt -recursive
@@ -40,32 +42,43 @@ terraform plan
 terraform apply
 ```
 
-Para limpiar recursos temporales:
+Para limpiar recursos creados durante la práctica:
 
 ```bash
 terraform destroy
 ```
 
----
+Algunos labs generan archivos locales, state o planes. Revisá cada README antes de ejecutar comandos destructivos.
 
 ## Conceptos cubiertos
 
-| Dominio Terraform Associate 004 | Dónde se practica |
+| Tema | Dónde se practica |
 |---|---|
-| IaC con Terraform | Todos los labs y POC |
-| Terraform Fundamentals | `02-providers-versions`, `poc-eks-platform` |
-| Core Workflow | Todos los labs |
-| Terraform Configuration | `03`, `04`, `05`, `poc-eks-platform` |
-| Terraform Modules | `07-modules`, `lab-09`, `poc-eks-platform/modules` |
-| State Management | `06-state-management`, backend S3 en POC |
-| Maintain Infrastructure | `fmt`, `validate`, `plan`, refactors |
-| HCP Terraform | `08-HCP`, docs de HCP |
+| Workflow básico de Terraform | `labs/01-local-basics` |
+| Providers, versiones y lock file | `labs/02-providers-versions` |
+| Variables, tipos, validaciones y tfvars | `labs/03-variables-types` |
+| Data sources y dependencias | `labs/04-data-sources-dependencies` |
+| `count`, `for_each` y repetición | `labs/05-count-for-each` |
+| State local, comandos de state e import | `labs/06-state-management` |
+| Módulos root y child | `labs/07-modules` |
+| HCP Terraform | `labs/08-HCP` |
+| Estructura de repositorio EKS | `labs/lab-09-eks-repo-structure` |
+| Backend remoto, VPC, IAM y EKS | `poc-eks-platform` |
 
----
+## POC EKS
 
-## Archivos que NO deben subirse si el repo será público
+`poc-eks-platform` contiene una POC AWS/EKS organizada por capas:
 
-Antes de publicar o compartir, remover o anonimizar:
+- `bootstrap/backend`: crea un bucket S3 para state remoto.
+- `environments/sandbox`: root module principal que compone VPC, IAM y EKS.
+- `environments/shared`: plantilla heredada/reservada; requiere ajustes antes de aplicar.
+- `modules`: child modules reutilizables.
+
+La POC usa recursos reales de AWS. Antes de ejecutar `apply`, validá cuenta, región, backend y costos.
+
+## Seguridad antes de publicar
+
+No subas información sensible ni artefactos locales de Terraform:
 
 ```text
 .terraform/
@@ -77,25 +90,23 @@ plan
 tfplan.json
 credenciales
 tokens
-ARNs reales sensibles
+ARNs sensibles
 account IDs
-nombres de clientes
+nombres internos
 buckets reales
 dominios internos
 ```
 
----
+## Uso con NotebookLM
 
-## Para NotebookLM
-
-Preguntas útiles:
+Usá `docs/NOTEBOOKLM_INDEX.md` como índice principal. Preguntas útiles:
 
 ```text
 Explícame cómo este repo cubre cada dominio de Terraform Associate 004.
 ```
 
 ```text
-Hazme un quiz de 30 preguntas basado en estos labs.
+Genera un quiz de 30 preguntas basado en estos labs.
 ```
 
 ```text

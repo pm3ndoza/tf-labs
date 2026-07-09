@@ -1,65 +1,76 @@
-# Labs Terraform Associate 004
+# Lab 09 - Estructura de repositorio EKS
 
-Este directorio contiene laboratorios ordenados por tema para estudiar Terraform Associate 004.
+Este lab muestra una estructura Terraform multiambiente orientada a una plataforma EKS.
 
-Cada lab está pensado para practicar un concepto concreto antes de pasar a la POC más realista de EKS.
+Los módulos de este lab son simulados: no crean infraestructura real en AWS. Sirven para practicar composición de módulos, separación por ambientes y contratos mediante inputs/outputs antes de pasar a la POC real ubicada en `poc-eks-platform`.
 
----
+## Objetivo
 
-## Orden sugerido
+Entender cómo separar responsabilidades en un repositorio de infraestructura:
 
 ```text
-01-Lab Inicial
-02-providers-versions
-03-variables-types
-04-data-sources-dependencies
-05-count-for-each
-06-state-management
-07-modules
-08-HCP
-lab-09-eks-repo-structure
+environments = root modules por ambiente
+modules     = child modules reutilizables
 ```
 
----
+## Estructura
 
-## Qué representa cada lab
+```text
+.
+├── environments/
+│   ├── dev/
+│   ├── qa/
+│   ├── prod/
+│   └── shared/
+└── modules/
+    ├── addons/
+    ├── eks/
+    ├── iam/
+    ├── irsa/
+    ├── vpc/
+    └── workloads/
+```
 
-| Lab | Tema principal |
-|---|---|
-| 01 | Primer contacto con Terraform |
-| 02 | Providers, versions, locals y outputs |
-| 03 | Variables y tipos |
-| 04 | Data sources y dependencias |
-| 05 | `count`, `for_each`, planes |
-| 06 | State management |
-| 07 | Módulos |
-| 08 | HCP Terraform |
-| 09 | Estructura reusable tipo plataforma |
+## Qué hace
 
----
+Los ambientes `dev`, `qa` y `prod` componen estos módulos:
 
-## Comandos comunes
+```text
+vpc     = devuelve un VPC ID y subnets privadas simuladas
+iam     = devuelve ARNs IAM simulados
+eks     = devuelve nombre y endpoint simulado de cluster
+addons  = devuelve una lista de addons simulados
+```
+
+Los directorios `shared`, `irsa` y `workloads` están reservados como puntos de extensión.
+
+## Conceptos
+
+- Separación entre bootstrap y ambientes.
+- Root modules que componen child modules.
+- Módulos reutilizables para VPC, IAM, EKS, addons e IRSA.
+- Variables por ambiente mediante `terraform.tfvars`.
+- Outputs como contrato entre módulos.
+- Simulación de infraestructura sin crear recursos cloud.
+
+## Comandos
+
+Ejemplo con `dev`:
 
 ```bash
-terraform fmt
+cd environments/dev
+terraform fmt -recursive
 terraform init
 terraform validate
 terraform plan
 terraform apply
-terraform destroy
+terraform output
 ```
 
----
-
-## Nota de seguridad
-
-Los labs pueden generar archivos de state o planes locales. Para un repo público, no subir:
+## Regla de diseño
 
 ```text
-terraform.tfstate
-terraform.tfstate.backup
-tfplan
-plan
-tfplan.json
-.terraform/
+Un environment debe componer módulos.
+Un module debe encapsular una responsabilidad reutilizable.
+Los outputs son el contrato entre capas.
 ```

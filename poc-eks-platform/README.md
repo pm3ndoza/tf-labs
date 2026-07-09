@@ -1,12 +1,10 @@
-# POC EKS Platform
+# POC Plataforma EKS
 
-Repositorio de prueba para construir una plataforma EKS reusable con Terraform.
-
----
+POC de Terraform para construir una base de plataforma EKS en AWS usando bootstrap, ambientes y módulos reutilizables.
 
 ## Objetivo
 
-Demostrar una estructura realista de infraestructura como código para AWS/EKS:
+Demostrar una estructura realista de infraestructura como código:
 
 - Bootstrap de backend remoto.
 - Ambientes separados.
@@ -15,11 +13,8 @@ Demostrar una estructura realista de infraestructura como código para AWS/EKS:
 - IAM.
 - EKS.
 - IRSA.
-- Addons.
-- Workloads.
+- Addons simulados.
 - Bucket S3 para state.
-
----
 
 ## Estructura
 
@@ -40,27 +35,36 @@ poc-eks-platform/
     └── workloads/
 ```
 
----
-
 ## Capas
 
-### bootstrap
+### `bootstrap/backend`
 
-Crea recursos necesarios antes de usar backend remoto.
+Crea el bucket S3 usado como backend remoto.
 
-### environments
+### `environments`
 
-Contiene root modules por ambiente.
+Contiene root modules por ambiente. Actualmente:
 
-### modules
+- `sandbox`: ambiente principal que compone VPC, IAM y EKS.
+- `shared`: plantilla heredada/reservada; no está lista para aplicar con los módulos actuales.
 
-Contiene child modules reutilizables.
+### `modules`
 
----
+Contiene child modules reutilizables:
+
+| Módulo | Responsabilidad |
+|---|---|
+| `vpc` | VPC, subnets, internet gateway, NAT gateway y route tables |
+| `iam` | roles IAM para EKS control plane y nodos |
+| `eks` | cluster EKS, node group y access entries |
+| `addons` | lista simulada de addons habilitados |
+| `irsa` | reservado para IRSA; actualmente vacío |
+| `s3-state-bucket` | bucket S3 para state remoto |
+| `workloads` | reservado para cargas de trabajo; actualmente vacío |
 
 ## Flujo recomendado
 
-Primero bootstrap:
+Primero crear el backend:
 
 ```bash
 cd bootstrap/backend
@@ -69,7 +73,7 @@ terraform plan
 terraform apply
 ```
 
-Luego ambiente:
+Luego ejecutar el ambiente:
 
 ```bash
 cd environments/sandbox
@@ -79,7 +83,17 @@ terraform plan
 terraform apply
 ```
 
----
+## Backend remoto
+
+`environments/sandbox/backend.tf` usa backend S3 con:
+
+- bucket S3.
+- key por ambiente.
+- región.
+- cifrado.
+- lockfile nativo de S3.
+
+Validá el nombre del bucket y la cuenta AWS antes de ejecutar `terraform init`.
 
 ## Conceptos de examen
 
@@ -93,10 +107,8 @@ terraform apply
 | State | Backend S3 |
 | for_each | IAM attachments, recursos repetibles |
 | Data/resource | Módulos de infraestructura |
-| Import | EKS access entries u objetos existentes |
+| Import | Objetos existentes que se quieran adoptar |
 | HCP Terraform | Puede extenderse como workflow remoto |
-
----
 
 ## Seguridad
 

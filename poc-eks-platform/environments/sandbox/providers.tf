@@ -6,7 +6,7 @@ provider "aws" {
       Project     = var.project_name
       Environment = var.environment
       ManagedBy   = "terraform"
-      Account     = "Pormel"
+      Account     = "some_account"
     }
   }
 }
